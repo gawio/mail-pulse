@@ -42,6 +42,7 @@ ext.storage.onChanged.addListener((changes, area) => {
   const before = c.oldValue as Settings | undefined;
   const after = c.newValue as Settings | undefined;
   if (before?.reminderMinutes !== after?.reminderMinutes) void syncCalendarReminders();
+  if (before?.language !== after?.language) void updateBadge();
   if (before?.pollIntervalSec !== after?.pollIntervalSec) void runPollLoop();
 });
 onStorageChange('local', 'accounts', () => void updateBadge());

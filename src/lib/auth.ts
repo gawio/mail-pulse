@@ -21,6 +21,7 @@ import {
   type TokenInfo,
 } from './storage';
 import { ext, IS_FIREFOX } from './ext';
+import { resolveText, t, TextError, type Text } from './i18n';
 import {
   buildAuthUrl,
   createPkce,
@@ -50,17 +51,20 @@ const USERINFO_ENDPOINT = 'https://www.googleapis.com/oauth2/v3/userinfo';
 /** Làm mới sớm 2 phút trước khi hết hạn. */
 const EXPIRY_SKEW_MS = 2 * 60 * 1000;
 
-export class AuthError extends Error {
+export class AuthError extends TextError {
   constructor(
     public readonly accountId: string | null,
-    message: string,
+    text: Text,
     /** true: lỗi tạm thời (mạng, 5xx) — sẽ tự thử lại, KHÔNG cần đăng nhập lại. */
     public readonly transient = false,
   ) {
-    super(message);
+    super(text);
     this.name = 'AuthError';
   }
 }
+
+/** Nội dung lỗi, tính lại theo ngôn ngữ mỗi lần đọc. */
+const detail = (e: unknown): Text => () => (e instanceof Error ? e.message : String(e));
 
 /** Lỗi "tài khoản cần đăng nhập lại" — giao diện đã hiển thị riêng, không cần báo thêm. */
 export function isReauthError(e: unknown): boolean {
@@ -95,8 +99,8 @@ export function oauthRedirectUri(): string {
 }
 
 function assertConfigured(): void {
-  if (!CLIENT_ID) throw new AuthError(null, 'Chưa cấu hình VITE_GOOGLE_CLIENT_ID (xem README).');
-  if (!CLIENT_SECRET) throw new AuthError(null, 'Chưa cấu hình VITE_GOOGLE_CLIENT_SECRET (xem README).');
+  if (!CLIENT_ID) throw new AuthError(null, () => t('auth.notConfigured', { name: 'VITE_GOOGLE_CLIENT_ID' }));
+  if (!CLIENT_SECRET) throw new AuthError(null, () => t('auth.notConfigured', { name: 'VITE_GOOGLE_CLIENT_SECRET' }));
 }
 
 /** POST tới token endpoint. Lỗi mạng -> AuthError tạm thời; lỗi HTTP -> trả status + mã lỗi để phân loại. */
@@ -115,7 +119,7 @@ async function postToken(
       cache: 'no-store',
     });
   } catch (e) {
-    throw new AuthError(accountId, `Không kết nối được máy chủ Google (${e instanceof Error ? e.message : e}).`, true);
+    throw new AuthError(accountId, () => t('auth.network', { error: resolveText(detail(e)) }), true);
   }
   let data: Record<string, unknown> = {};
   try {
@@ -152,10 +156,10 @@ async function runFlow(opts: FlowOptions): Promise<TokenResponse> {
   try {
     // Firefox chỉ nhận url + interactive (từ chối thuộc tính lạ); nó tự đọc redirect_uri trong URL.
     const redirect = await ext.identity.launchWebAuthFlow({ url, interactive: true });
-    if (!redirect) throw new Error('Không nhận được phản hồi OAuth.');
+    if (!redirect) throw new TextError(() => t('auth.noResponse'));
     code = parseAuthRedirect(redirect, state);
   } catch (e) {
-    throw new AuthError(null, e instanceof Error ? e.message : String(e));
+    throw new AuthError(null, detail(e));
   }
 
   const r = await postToken(null, {
@@ -164,24 +168,27 @@ async function runFlow(opts: FlowOptions): Promise<TokenResponse> {
     code_verifier: pkce.verifier,
     redirect_uri: redirectUri,
   });
-  if (!r.ok) throw new AuthError(null, `Đổi mã xác thực thất bại (${r.status} ${r.error ?? ''}${r.description ? `: ${r.description}` : ''}).`);
+  if (!r.ok) {
+    const info = `${r.status} ${r.error ?? ''}${r.description ? `: ${r.description}` : ''}`.trim();
+    throw new AuthError(null, () => t('auth.exchangeFailed', { detail: info }));
+  }
   let tok: TokenResponse;
   try {
     tok = parseTokenResponse(r.data);
   } catch (e) {
-    throw new AuthError(null, e instanceof Error ? e.message : String(e));
+    throw new AuthError(null, detail(e));
   }
 
   const missing = REQUIRED_SCOPES.filter((s) => !tok.scopes.has(s));
   if (missing.length) {
-    throw new AuthError(null, `Bạn chưa cấp đủ quyền: ${missing.map((s) => s.split('/').pop()).join(', ')}. Hãy thêm lại tài khoản và tick tất cả quyền.`);
+    throw new AuthError(null, () => t('auth.missingScopes', { scopes: missing.map((s) => s.split('/').pop()).join(', ') }));
   }
   return tok;
 }
 
 async function fetchUserInfo(token: string): Promise<UserInfo> {
   const res = await fetch(USERINFO_ENDPOINT, { headers: { Authorization: `Bearer ${token}` } });
-  if (!res.ok) throw new AuthError(null, `Không lấy được thông tin tài khoản (${res.status}).`);
+  if (!res.ok) throw new AuthError(null, () => t('auth.userInfo', { status: res.status }));
   return (await res.json()) as UserInfo;
 }
 
@@ -208,22 +215,19 @@ async function saveTokensAfterLogin(user: UserInfo, first: TokenResponse): Promi
 
 /** Mở màn hình cấp quyền lần nữa để buộc Google cấp refresh token mới cho đúng tài khoản vừa đăng nhập. */
 async function requestOfflineToken(user: UserInfo): Promise<TokenResponse> {
-  let reason = 'Google không trả refresh token';
+  let reason: Text = () => t('auth.noRefreshToken');
   try {
     const tok = await runFlow({ prompt: 'consent', loginHint: user.email });
     if (tok.refreshToken) {
       const info = await fetchUserInfo(tok.accessToken);
       if (info.sub === user.sub) return tok;
-      reason = `bạn đã chọn ${info.email}`;
+      reason = () => t('auth.pickedOther', { email: info.email });
     }
   } catch (e) {
-    reason = e instanceof Error ? e.message : String(e);
+    reason = detail(e);
   }
-  throw new AuthError(
-    user.sub,
-    `Chưa lấy được quyền truy cập lâu dài cho ${user.email} trên máy này (${reason}). Hãy thử lại và bấm đồng ý ở cả hai ` +
-      'cửa sổ Google. Đừng gỡ quyền của Mail Pulse trong tài khoản Google: việc đó sẽ đăng xuất mọi máy đang dùng.',
-  );
+  const why = reason;
+  throw new AuthError(user.sub, () => t('auth.offlineFailed', { email: user.email, reason: resolveText(why) }));
 }
 
 /** Thêm tài khoản mới (tương tác). Nếu tài khoản đã tồn tại thì cập nhật và xoá cờ needsReauth. */
@@ -267,29 +271,29 @@ export function getToken(accountId: string): Promise<string> {
     if (cached && cached.expiresAt - EXPIRY_SKEW_MS > Date.now()) return cached.token;
 
     const account = await getAccount(accountId);
-    if (!account) throw new AuthError(accountId, 'Tài khoản không tồn tại.');
-    if (account.needsReauth) throw new AuthError(accountId, `${account.email} cần đăng nhập lại.`);
+    if (!account) throw new AuthError(accountId, () => t('auth.noSuchAccount'));
+    if (account.needsReauth) throw new AuthError(accountId, () => t('common.needsSignIn', { email: account.email }));
     assertConfigured();
     const refresh = (await getLocal('refreshTokens'))[accountId];
     if (!refresh) {
       // Tài khoản thêm từ bản cũ (implicit flow, không có refresh token): cần đăng nhập lại một lần.
       await markNeedsReauth(accountId);
-      throw new AuthError(accountId, `${account.email} cần đăng nhập lại.`);
+      throw new AuthError(accountId, () => t('common.needsSignIn', { email: account.email }));
     }
 
     const r = await postToken(accountId, { grant_type: 'refresh_token', refresh_token: refresh });
     if (!r.ok) {
       if (refreshErrorNeedsReauth(r.status, r.error)) {
         await markNeedsReauth(accountId);
-        throw new AuthError(accountId, `${account.email} cần đăng nhập lại (${r.error}).`);
+        throw new AuthError(accountId, () => t('auth.needsSignInReason', { email: account.email, reason: r.error ?? '' }));
       }
-      throw new AuthError(accountId, `Làm mới token cho ${account.email} thất bại (${r.status} ${r.error ?? ''}).`, true);
+      throw new AuthError(accountId, () => t('auth.refreshFailed', { email: account.email, detail: `${r.status} ${r.error ?? ''}`.trim() }), true);
     }
     let tok: TokenResponse;
     try {
       tok = parseTokenResponse(r.data);
     } catch (e) {
-      throw new AuthError(accountId, e instanceof Error ? e.message : String(e), true);
+      throw new AuthError(accountId, detail(e), true);
     }
     // Google thường không xoay vòng refresh token, nhưng nếu có trả về token mới thì lưu lại.
     if (tok.refreshToken && tok.refreshToken !== refresh) {
@@ -315,10 +319,10 @@ async function markNeedsReauth(accountId: string): Promise<void> {
 /** Đăng nhập lại tương tác (người dùng bấm nút). */
 export async function reauthInteractive(accountId: string): Promise<void> {
   const account = await getAccount(accountId);
-  if (!account) throw new AuthError(accountId, 'Tài khoản không tồn tại.');
+  if (!account) throw new AuthError(accountId, () => t('auth.noSuchAccount'));
   const tok = await runFlow({ loginHint: account.email });
   const info = await fetchUserInfo(tok.accessToken);
-  if (info.sub !== account.id) throw new AuthError(accountId, `Bạn đã đăng nhập ${info.email}, không phải ${account.email}.`);
+  if (info.sub !== account.id) throw new AuthError(accountId, () => t('auth.wrongAccount', { actual: info.email, expected: account.email }));
   await saveTokensAfterLogin(info, tok);
   await patchAccount(accountId, {
     needsReauth: false,
@@ -348,7 +352,8 @@ export async function removeAccount(accountId: string): Promise<void> {
   await updateLocal('refreshTokens', drop);
   await updateLocal('historyIds', drop);
   await updateLocal('notified', drop);
-  await updateLocal('templates', (l) => l.map((t) => (t.accountId === accountId ? { ...t, accountId: undefined } : t)));
+  // Chỉ ghi khi có template gắn với tài khoản: ghi vô cớ sẽ "chốt" bộ template có sẵn theo ngôn ngữ hiện tại.
+  if ((await getLocal('templates')).some((x) => x.accountId === accountId)) await updateLocal('templates', (l) => l.map((t) => (t.accountId === accountId ? { ...t, accountId: undefined } : t)));
   await updateSession('tokens', drop);
   await updateSession('backoff', drop);
   await updateSession('unread', drop);

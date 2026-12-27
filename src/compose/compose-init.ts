@@ -1,6 +1,8 @@
 /** Dựng trạng thái ban đầu cho cửa sổ soạn thư từ tham số URL (thư mới / trả lời / chuyển tiếp). */
 import { parseAddressList, formatAddress, type Address } from '../lib/address';
+import { formatDateTime } from '../lib/format';
 import { getAttachment, getMessage, header } from '../lib/gmail-client';
+import { t, TextError } from '../lib/i18n';
 import { base64UrlToBase64, htmlToText, parseMessage } from '../lib/mail-parse';
 import { replySubject } from '../lib/mime';
 import type { Account } from '../lib/storage';
@@ -41,7 +43,7 @@ export async function buildInitState(params: URLSearchParams, accounts: Account[
   const mode = (params.get('mode') ?? 'new') as ComposeMode;
   const fallback = accounts.find((a) => !a.needsReauth) ?? accounts[0];
   const account = accounts.find((a) => a.id === params.get('account')) ?? fallback;
-  if (!account) throw new Error('Chưa có tài khoản nào. Hãy thêm tài khoản trong Cài đặt.');
+  if (!account) throw new TextError(() => t('compose.noAccount'));
 
   const base: InitState = {
     accountId: account.id,
@@ -58,7 +60,7 @@ export async function buildInitState(params: URLSearchParams, accounts: Account[
   const body = parseMessage(msg);
   const text = body.text ?? (body.html ? htmlToText(body.html) : '');
   const from = header(msg, 'From');
-  const date = new Date(Number(msg.internalDate ?? Date.now())).toLocaleString('vi-VN');
+  const date = formatDateTime(new Date(Number(msg.internalDate ?? Date.now())));
   const messageId = header(msg, 'Message-ID') || header(msg, 'Message-Id');
   const refs = [header(msg, 'References'), messageId].filter(Boolean).join(' ').trim();
   const me = account.email.toLowerCase();
@@ -74,8 +76,16 @@ export async function buildInitState(params: URLSearchParams, accounts: Account[
     base.subject = replySubject(header(msg, 'Subject'), 'forward');
     base.quote = {
       kind: 'forward',
-      intro: '---------- Thư được chuyển tiếp ----------',
-      text: [`Từ: ${from}`, `Ngày: ${date}`, `Tiêu đề: ${header(msg, 'Subject')}`, `Tới: ${header(msg, 'To')}`, header(msg, 'Cc') ? `Cc: ${header(msg, 'Cc')}` : '', '', text]
+      intro: t('quote.forwarded'),
+      text: [
+        `${t('common.from')}: ${from}`,
+        `${t('common.date')}: ${date}`,
+        `${t('common.subject')}: ${header(msg, 'Subject')}`,
+        `${t('common.to')}: ${header(msg, 'To')}`,
+        header(msg, 'Cc') ? `Cc: ${header(msg, 'Cc')}` : '',
+        '',
+        text,
+      ]
         .filter((l, i) => l !== '' || i === 5)
         .join('\n'),
     };
@@ -105,7 +115,7 @@ export async function buildInitState(params: URLSearchParams, accounts: Account[
     });
     base.cc = fmtList(others);
   }
-  base.quote = { kind: 'reply', intro: `Vào ${date}, ${from} đã viết:`, text };
+  base.quote = { kind: 'reply', intro: t('quote.reply', { date, from }), text };
   return base;
 }
 

@@ -2,15 +2,16 @@
  * Theme: Light / Dark / Theo hệ thống + màu nhấn. Áp dụng qua CSS variables trên <html>.
  * Dùng chung cho side panel, cửa sổ soạn mail và settings; tự cập nhật khi settings đổi.
  */
+import type { MessageKey } from '../lib/locales/en';
 import { getLocal, onStorageChange, type Settings } from '../lib/storage';
 
-export const ACCENT_PRESETS: { name: string; value: string }[] = [
-  { name: 'Xanh dương', value: '#3b6fe0' },
-  { name: 'Xanh lá', value: '#2b8a3e' },
-  { name: 'Tím', value: '#7048e8' },
-  { name: 'Cam', value: '#e8590c' },
-  { name: 'Hồng', value: '#c2255c' },
-  { name: 'Xám', value: '#495057' },
+export const ACCENT_PRESETS: { name: MessageKey; value: string }[] = [
+  { name: 'theme.blue', value: '#3b6fe0' },
+  { name: 'theme.green', value: '#2b8a3e' },
+  { name: 'theme.purple', value: '#7048e8' },
+  { name: 'theme.orange', value: '#e8590c' },
+  { name: 'theme.pink', value: '#c2255c' },
+  { name: 'theme.gray', value: '#495057' },
 ];
 
 const media = window.matchMedia('(prefers-color-scheme: dark)');

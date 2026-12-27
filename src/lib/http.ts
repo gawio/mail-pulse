@@ -3,6 +3,7 @@
  * Chỉ cho phép các origin trong whitelist (phòng thủ thêm ngoài CSP connect-src).
  */
 import { getToken, invalidateToken } from './auth';
+import { t, TextError } from './i18n';
 
 const ALLOWED = ['https://gmail.googleapis.com/', 'https://www.googleapis.com/', 'https://accounts.google.com/'];
 
@@ -34,7 +35,7 @@ export function withQuery(base: string, q?: Query): string {
 }
 
 export async function apiFetch(accountId: string, url: string, init: RequestInit = {}, retryAuth = true): Promise<Response> {
-  if (!ALLOWED.some((o) => url.startsWith(o))) throw new Error(`Chặn request tới origin không cho phép: ${url}`);
+  if (!ALLOWED.some((o) => url.startsWith(o))) throw new TextError(() => t('http.blocked', { url }));
   const token = await getToken(accountId);
   const headers = new Headers(init.headers);
   headers.set('Authorization', `Bearer ${token}`);

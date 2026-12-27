@@ -9,7 +9,8 @@ Pick what you want to do:
 | Set everything up from zero | [First-time setup](#first-time-setup) |
 | Fix a problem | [Troubleshooting](#troubleshooting) |
 
-Run all commands in the project folder. The interface is in Vietnamese, so button names are shown *in italics*.
+Run all commands in the project folder. Button names are shown *in italics*, in English. If you updated from a
+Vietnamese-only version, choose *Tiếng Việt* under *Language / Ngôn ngữ* in Settings to switch back.
 
 ---
 
@@ -48,7 +49,7 @@ You do not need to build again or change anything in Google Cloud.
 1. Copy the built file to the other computer and install it:
    - **Firefox:** drag the signed `.xpi` into Firefox.
    - **Chrome or Edge:** unzip `mail-pulse-edge.zip`, then [load the folder](#load-it-in-chrome-or-edge).
-2. Open Mail Pulse → *Cài đặt → Tài khoản → + Thêm tài khoản Google* and sign in.
+2. Open Mail Pulse → *Settings → Accounts → + Add Google account* and sign in.
 3. If a **second Google window** opens, approve that one too. This is normal.
 
 > **Warning:** do not remove Mail Pulse on Google's permissions page to fix a sign-in problem. That signs out **every**
@@ -88,7 +89,7 @@ This is the address Google uses to send you back after signing in. You will past
   1. Run `make firefox`.
   2. Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…**, and choose
      `mail-pulse-firefox.zip`.
-  3. In Mail Pulse, open *Cài đặt → Tài khoản → Thông tin cấu hình OAuth* and copy the address. It looks like
+  3. In Mail Pulse, open *Settings → Accounts → OAuth configuration* and copy the address. It looks like
      `http://127.0.0.1/mozoauth2/<code>`.
 
 Signing in does not work yet. That is expected.
@@ -120,7 +121,7 @@ Signing in does not work yet. That is expected.
 ### Step 5. Sign in
 
 1. Click the Mail Pulse icon, or press **Alt+Shift+M**.
-2. Open *Cài đặt → Tài khoản → + Thêm tài khoản Google*.
+2. Open *Settings → Accounts → + Add Google account*.
 3. If Google says it "hasn't verified this app", click **Advanced → Go to … (unsafe)**. This is expected, because it is
    your own app.
 4. Tick **all** the permissions and continue.
@@ -199,8 +200,8 @@ For `dev:firefox`, load `dist-firefox/manifest.json` as the temporary add-on.
 
 | Problem | Fix |
 |---|---|
-| `redirect_uri_mismatch` | The address in Google Cloud must exactly match the one in *Cài đặt → Tài khoản → Thông tin cấu hình OAuth*. |
-| `!` on the icon | Open *Cài đặt → Tài khoản* and click *Đăng nhập lại* (sign in again). |
+| `redirect_uri_mismatch` | The address in Google Cloud must exactly match the one in *Settings → Accounts → OAuth configuration*. |
+| `!` on the icon | Open *Settings → Accounts* and click *Sign in again*. |
 | You must sign in again every week | The Google app is still in *Testing*. Publish it ([step 3](#step-3-set-up-google-cloud)). |
 | One computer signs out another | Install 0.1.2 or newer on **every** computer. |
 

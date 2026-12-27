@@ -5,6 +5,8 @@
  */
 import { displayName } from '../lib/address';
 import { batchModify } from '../lib/gmail-client';
+import { t } from '../lib/i18n';
+import { loadLang } from '../lib/language';
 import { getLocal, getSession, setSession, updateSession, type Account, type NotifTarget } from '../lib/storage';
 import { ext, IS_FIREFOX } from '../lib/ext';
 
@@ -35,16 +37,17 @@ function firefoxOptions(o: chrome.notifications.NotificationCreateOptions): chro
 /** Tạo thông báo cho mail mới. >3 mail trong một lần -> gộp thành một thông báo. */
 export async function notifyNewMail(account: Account, mails: MailSummary[], total = mails.length): Promise<void> {
   if (!mails.length) return;
-  const buttons = [{ title: 'Đã đọc' }, { title: 'Archive' }];
+  await loadLang();
+  const buttons = [{ title: t('notify.read') }, { title: t('common.archive') }];
   if (total > GROUP_THRESHOLD) {
-    const lines = mails.slice(0, 4).map((m) => `${displayName(m.from)}: ${m.subject || '(không tiêu đề)'}`);
+    const lines = mails.slice(0, 4).map((m) => `${displayName(m.from)}: ${m.subject || t('common.noSubject')}`);
     await createNotification(
       {
         type: 'basic',
         iconUrl: ICON,
-        title: `${total} thư mới — ${account.email}`,
-        message: lines.join('\n') + (total > lines.length ? `\n…và ${total - lines.length} thư khác` : ''),
-        contextMessage: `Tài khoản: ${account.email}`,
+        title: t('notify.newMail', { n: total, email: account.email }),
+        message: lines.join('\n') + (total > lines.length ? `\n${t('notify.more', { n: total - lines.length })}` : ''),
+        contextMessage: t('notify.account', { email: account.email }),
         buttons,
         priority: 1,
       },
@@ -57,9 +60,9 @@ export async function notifyNewMail(account: Account, mails: MailSummary[], tota
       {
         type: 'basic',
         iconUrl: ICON,
-        title: displayName(m.from) || '(không rõ người gửi)',
-        message: m.subject || '(không tiêu đề)',
-        contextMessage: `Tới: ${account.email}`,
+        title: displayName(m.from) || t('notify.unknownSender'),
+        message: m.subject || t('common.noSubject'),
+        contextMessage: t('notify.to', { email: account.email }),
         buttons,
         priority: 1,
       },
@@ -76,6 +79,7 @@ export async function notifyEvent(
   meetUrl?: string,
   htmlLink?: string,
 ): Promise<void> {
+  await loadLang();
   await createNotification(
     {
       type: 'basic',
@@ -83,7 +87,7 @@ export async function notifyEvent(
       title,
       message,
       contextMessage: context,
-      buttons: meetUrl ? [{ title: 'Mở Google Meet' }] : [],
+      buttons: meetUrl ? [{ title: t('notify.openMeet') }] : [],
       requireInteraction: true,
       priority: 2,
     },
@@ -162,12 +166,13 @@ export async function updateBadge(): Promise<void> {
   const [accounts, unread] = await Promise.all([getLocal('accounts'), getSession('unread')]);
   await ext.action.setBadgeBackgroundColor({ color: BADGE_BG });
   await ext.action.setBadgeTextColor?.({ color: BADGE_FG });
+  await loadLang();
   if (accounts.some((a) => a.needsReauth)) {
     await ext.action.setBadgeText({ text: '!' });
-    await ext.action.setTitle({ title: 'Mail Pulse — có tài khoản cần đăng nhập lại' });
+    await ext.action.setTitle({ title: t('badge.needsSignIn') });
     return;
   }
   const total = accounts.reduce((sum, a) => sum + (unread[a.id] ?? 0), 0);
   await ext.action.setBadgeText({ text: badgeText(total) });
-  await ext.action.setTitle({ title: total ? `Mail Pulse — ${total} thư chưa đọc` : 'Mail Pulse' });
+  await ext.action.setTitle({ title: total ? t('badge.unread', { n: total }) : 'Mail Pulse' });
 }

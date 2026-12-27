@@ -1,12 +1,15 @@
 /** Chọn template khi soạn thư; nếu thiếu giá trị biến thì hiện form điền. */
 import { useState } from 'preact/hooks';
 import { parseAddressList } from '../lib/address';
+import { formatToday } from '../lib/format';
+import { t as tr } from '../lib/i18n';
+import type { MessageKey } from '../lib/locales/en';
 import type { Template } from '../lib/storage';
-import { extractVariables, formatToday, missingVariables } from '../lib/templates';
+import { extractVariables, missingVariables } from '../lib/templates';
 import { Modal, useLocal } from '../shared/components';
 import { openSettings } from '../shared/messages';
 
-const LABELS: Record<string, string> = { name: 'Tên người nhận', email: 'Email người nhận', date: 'Ngày' };
+const LABELS: Record<string, MessageKey> = { name: 'picker.varName', email: 'picker.varEmail', date: 'common.date' };
 
 interface Props {
   to: string;
@@ -32,11 +35,11 @@ export function TemplatePicker({ to, onApply }: Props) {
 
   return (
     <>
-      <button onClick={() => setOpen(true)}>Template</button>
+      <button onClick={() => setOpen(true)}>{tr('picker.button')}</button>
       {open && (
-        <Modal title="Chèn template" onClose={() => setOpen(false)}>
+        <Modal title={tr('picker.title')} onClose={() => setOpen(false)}>
           <div class="col">
-            {templates.length === 0 && <p class="muted">Chưa có template. Tạo trong Cài đặt → Template.</p>}
+            {templates.length === 0 && <p class="muted">{tr('picker.empty')}</p>}
             {templates.map((t) => (
               <button key={t.id} class="template-option" onClick={() => choose(t)}>
                 <strong>{t.name}</strong>
@@ -45,16 +48,16 @@ export function TemplatePicker({ to, onApply }: Props) {
             ))}
             <div class="row">
               <button class="ghost" onClick={() => openSettings('templates')}>
-                Quản lý template…
+                {tr('picker.manage')}
               </button>
               <span class="spacer" />
-              <button onClick={() => setOpen(false)}>Đóng</button>
+              <button onClick={() => setOpen(false)}>{tr('common.close')}</button>
             </div>
           </div>
         </Modal>
       )}
       {pending && (
-        <Modal title={`Điền biến — ${pending.t.name}`} onClose={() => setPending(null)}>
+        <Modal title={tr('picker.fill', { name: pending.t.name })} onClose={() => setPending(null)}>
           <form
             class="col"
             onSubmit={(e) => {
@@ -65,7 +68,7 @@ export function TemplatePicker({ to, onApply }: Props) {
           >
             {pending.missing.map((v, i) => (
               <label key={v} class="col var-field">
-                <span class="small muted">{LABELS[v] ?? v}</span>
+                <span class="small muted">{LABELS[v] ? tr(LABELS[v]) : v}</span>
                 <input
                   autoFocus={i === 0}
                   value={pending.values[v]}
@@ -76,10 +79,10 @@ export function TemplatePicker({ to, onApply }: Props) {
             <div class="row">
               <span class="spacer" />
               <button type="button" onClick={() => setPending(null)}>
-                Huỷ
+                {tr('common.cancel')}
               </button>
               <button type="submit" class="primary">
-                Chèn
+                {tr('picker.insert')}
               </button>
             </div>
           </form>

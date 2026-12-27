@@ -134,6 +134,7 @@ describe('một tài khoản Google trên nhiều máy', () => {
     await b.removeAccount('u1');
     expect(b.local.data.accounts).toEqual([]);
     expect(b.local.data.refreshTokens).toEqual({});
+    expect(b.local.data.templates).toBeUndefined(); // bộ template có sẵn vẫn theo ngôn ngữ
     a.expire();
     await expect(a.getToken('u1')).resolves.toBe('at|u1');
   });
@@ -151,7 +152,7 @@ describe('một tài khoản Google trên nhiều máy', () => {
     google.granted = true;
     google.failConsent = true;
     const b = await machine(google);
-    await expect(b.addAccount()).rejects.toThrow(/did not approve.*mọi máy/);
+    await expect(b.addAccount()).rejects.toThrow(/did not approve.*signs out every computer/);
     expect(b.local.data.accounts).toBeUndefined();
   });
 });

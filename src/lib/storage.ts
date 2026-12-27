@@ -8,7 +8,8 @@
  * số unread cho badge, ánh xạ notification -> message, địa chỉ email đã thấy (gợi ý người nhận).
  */
 import { ext } from './ext';
-import { DEFAULT_TEMPLATES } from './default-templates';
+import { defaultTemplates } from './default-templates';
+import { normalizeLang, type Lang } from './i18n';
 
 export interface Account {
   /** Google account `sub` — ổn định, dùng làm accountId. */
@@ -36,6 +37,8 @@ export interface Settings {
   skipSocial: boolean;
   /** Nhắc trước sự kiện bao nhiêu phút (0 = tắt). */
   reminderMinutes: number;
+  /** Ngôn ngữ giao diện (mặc định tiếng Anh, không theo ngôn ngữ trình duyệt). */
+  language: Lang;
   theme: ThemeMode;
   accent: string;
 }
@@ -80,6 +83,7 @@ export const DEFAULT_SETTINGS: Settings = {
   skipPromotions: true,
   skipSocial: true,
   reminderMinutes: 10,
+  language: 'en',
   theme: 'system',
   accent: '#3b6fe0',
 };
@@ -107,12 +111,12 @@ export interface SessionSchema {
   lastPollAt: number;
 }
 
-const LOCAL_DEFAULTS: LocalSchema = {
+/** `templates` không nằm ở đây: danh sách mặc định phụ thuộc ngôn ngữ (xem getLocal). */
+const LOCAL_DEFAULTS: Omit<LocalSchema, 'templates'> = {
   accounts: [],
   refreshTokens: {},
   historyIds: {},
   notified: {},
-  templates: DEFAULT_TEMPLATES,
   settings: DEFAULT_SETTINGS,
 };
 
@@ -133,8 +137,14 @@ export type SessionKey = keyof SessionSchema;
 export async function getLocal<K extends LocalKey>(key: K): Promise<LocalSchema[K]> {
   const res = await ext.storage.local.get(key);
   const v = res[key] as LocalSchema[K] | undefined;
-  if (key === 'settings') return { ...DEFAULT_SETTINGS, ...(v as Settings | undefined) } as LocalSchema[K];
-  return v ?? structuredClone(LOCAL_DEFAULTS[key]);
+  if (key === 'settings') {
+    const s: Settings = { ...DEFAULT_SETTINGS, ...(v as Settings | undefined) };
+    return { ...s, language: normalizeLang(s.language) } as LocalSchema[K];
+  }
+  if (v !== undefined) return v;
+  // Chưa ai sửa danh sách template -> dùng bộ có sẵn theo ngôn ngữ đang chọn.
+  if (key === 'templates') return defaultTemplates((await getLocal('settings')).language) as LocalSchema[K];
+  return structuredClone(LOCAL_DEFAULTS[key as Exclude<LocalKey, 'templates'>]) as LocalSchema[K];
 }
 
 export async function setLocal<K extends LocalKey>(key: K, value: LocalSchema[K]): Promise<void> {

@@ -4,6 +4,7 @@
 .settings-nav a { color: var(--fg); text-decoration: none; padding: 6px 8px; border-radius: 6px; }
 .settings-nav a:hover { background: var(--bg-hover); }
 .settings-nav a[aria-current='page'] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.settings-nav .language { margin-top: 16px; padding: 0 8px; gap: 4px; align-items: stretch; }
 .settings-main { flex: 1; padding: 24px 32px; max-width: 760px; }
 .settings-main section { gap: 12px; }
 .field { display: grid; grid-template-columns: 200px 1fr; gap: 12px; align-items: center; }

@@ -1,10 +1,11 @@
 /**
- * Template có sẵn khi cài mới (giá trị mặc định của storage.local.templates).
- * Chỉ dùng khi chưa có khoá `templates` — người dùng xoá/sửa thì không bị ghi đè.
+ * Template có sẵn khi cài mới (giá trị mặc định của storage.local.templates), theo ngôn ngữ giao diện.
+ * Chỉ dùng khi chưa có khoá `templates` — người dùng xoá/sửa thì không bị ghi đè hay dịch lại.
  */
+import type { Lang } from './i18n';
 import type { Template } from './storage';
 
-export const DEFAULT_TEMPLATES: Template[] = [
+const VI: Template[] = [
   {
     id: 'builtin-interview-accept',
     name: 'Phỏng vấn – Xác nhận tham gia',
@@ -70,3 +71,75 @@ export const DEFAULT_TEMPLATES: Template[] = [
     ].join(''),
   },
 ];
+
+const EN: Template[] = [
+  {
+    id: 'builtin-interview-accept',
+    name: 'Interview – Confirm attendance',
+    subject: 'Interview confirmation: {{position}} – {{full_name}}',
+    body: [
+      '<p>Dear {{name}},</p>',
+      '<p>Thank you for reviewing my application and inviting me to interview with {{company}} for the <b>{{position}}</b> position.</p>',
+      '<p>I am pleased to confirm that I will attend the interview as follows:</p>',
+      '<ul><li><b>Time:</b> {{time}}</li><li><b>Format / location:</b> {{location}}</li></ul>',
+      '<p>Please let me know if you need any documents or information from me beforehand. I look forward to discussing the role and how I can contribute to your team.</p>',
+      '<p>Kind regards,<br>{{full_name}}<br>{{phone_number}}</p>',
+    ].join(''),
+  },
+  {
+    id: 'builtin-interview-reschedule',
+    name: 'Interview – Ask to reschedule',
+    subject: 'Request to reschedule interview: {{position}} – {{full_name}}',
+    body: [
+      '<p>Dear {{name}},</p>',
+      '<p>Thank you for arranging an interview for the <b>{{position}}</b> position at {{company}}.</p>',
+      '<p>Unfortunately, something unexpected has come up and I am unable to attend at the agreed time ({{time}}). I would still very much like to interview for the role. Would one of these times work for you?</p>',
+      '<ul><li>{{time_slot_1}}</li><li>{{time_slot_2}}</li></ul>',
+      '<p>If neither suits you, I am happy to fit in with your schedule. I apologize for the inconvenience and appreciate your understanding.</p>',
+      '<p>Kind regards,<br>{{full_name}}<br>{{phone_number}}</p>',
+    ].join(''),
+  },
+  {
+    id: 'builtin-interview-decline',
+    name: 'Interview – Decline invitation',
+    subject: 'Interview invitation: {{position}} – {{full_name}}',
+    body: [
+      '<p>Dear {{name}},</p>',
+      '<p>Thank you for your interest in my application and for inviting me to interview with {{company}} for the <b>{{position}}</b> position.</p>',
+      '<p>After careful consideration, I have decided not to continue with the hiring process at this time due to {{reason}}. I am sorry that I cannot take part and hope you understand.</p>',
+      '<p>I appreciate how professional you have been throughout, and I hope there will be an opportunity to work with {{company}} in the future.</p>',
+      '<p>I wish you and your team every success.</p>',
+      '<p>Kind regards,<br>{{full_name}}<br>{{phone_number}}</p>',
+    ].join(''),
+  },
+  {
+    id: 'builtin-interview-thanks',
+    name: 'Interview – Thank you',
+    subject: 'Thank you for the interview: {{position}} – {{full_name}}',
+    body: [
+      '<p>Dear {{name}},</p>',
+      '<p>Thank you for taking the time to speak with me about the <b>{{position}}</b> position on {{time}}.</p>',
+      '<p>Our conversation gave me a better understanding of the role and the direction of your team, especially {{highlight}}. It made me even more interested in joining {{company}}.</p>',
+      '<p>If you need any more information from me, I am happy to provide it. I look forward to hearing from you.</p>',
+      '<p>Kind regards,<br>{{full_name}}<br>{{phone_number}}</p>',
+    ].join(''),
+  },
+  {
+    id: 'builtin-interview-feedback',
+    name: 'Interview – Ask for feedback',
+    subject: 'Request for interview feedback: {{position}} – {{full_name}}',
+    body: [
+      '<p>Dear {{name}},</p>',
+      '<p>Thank you for the opportunity to interview for the <b>{{position}}</b> position at {{company}} on {{time}}.</p>',
+      '<p>I am always looking to improve, so if it is convenient, I would be grateful for any feedback on the interview, such as:</p>',
+      '<ul><li>What I did well;</li><li>Skills or knowledge I should work on;</li><li>The result or the next steps in the hiring process, if any.</li></ul>',
+      '<p>Whatever the outcome, your comments would be very valuable to me. Thank you for your time.</p>',
+      '<p>Kind regards,<br>{{full_name}}<br>{{phone_number}}</p>',
+    ].join(''),
+  },
+];
+
+/** Bản sao mới mỗi lần gọi, để nơi dùng sửa được mà không ảnh hưởng bộ gốc. */
+export function defaultTemplates(lang: Lang): Template[] {
+  return structuredClone(lang === 'vi' ? VI : EN);
+}

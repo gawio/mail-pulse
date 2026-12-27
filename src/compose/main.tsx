@@ -3,13 +3,16 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import '../shared/base.css';
 import './compose.css';
 import { isValidEmail, parseAddress, parseAddressList, splitAddressList } from '../lib/address';
+import { formatTime } from '../lib/format';
 import { createDraft, deleteDraft, sendMessage, updateDraft } from '../lib/gmail-client';
 import { escapeHtml, textToNodes } from '../lib/html-clean';
+import { t as tr, TextError } from '../lib/i18n';
 import { htmlToText } from '../lib/mail-parse';
 import { applyVariables } from '../lib/templates';
 import { buildMime, bytesToBase64 } from '../lib/mime';
 import { getLocal, getSession, rememberAddresses, type Account, type Template } from '../lib/storage';
 import { errorText, formatBytes, Spinner } from '../shared/components';
+import { startI18n, useLang, useText } from '../shared/i18n';
 import { initTheme } from '../shared/theme';
 import { buildInitState, quoteAsNodes, quoteAsText, type ComposeAttachment, type InitState } from './compose-init';
 import { RichEditor, type EditorHandle } from '../shared/editor';
@@ -26,10 +29,11 @@ function invalidAddresses(field: string): string[] {
 }
 
 function App() {
+  const lang = useLang();
   const params = new URLSearchParams(location.search);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [init, setInit] = useState<InitState | null>(null);
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useText();
   const [fromId, setFromId] = useState('');
   const [to, setTo] = useState('');
   const [cc, setCc] = useState('');
@@ -40,9 +44,9 @@ function App() {
   const [plainText, setPlainText] = useState('');
   const [attachments, setAttachments] = useState<ComposeAttachment[]>([]);
   const [suggestions, setSuggestions] = useState<string[]>([]);
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useText();
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useText();
 
   const editor = useRef<EditorHandle | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -77,13 +81,16 @@ function App() {
           editor.current?.setContent(quoteAsNodes(s.quote));
           setPlainText(quoteAsText(s.quote));
         }
-        document.title = s.subject ? `${s.subject} — Soạn thư` : 'Soạn thư — Mail Pulse';
       } catch (e) {
-        setLoadError(errorText(e));
+        setLoadError(() => errorText(e));
       }
     })();
     port.current = ext.runtime.connect({ name: 'compose' });
   }, []);
+
+  useEffect(() => {
+    document.title = init?.subject ? tr('compose.windowTitleSubject', { subject: init.subject }) : tr('compose.windowTitle');
+  }, [lang, init]);
 
   const account = accounts.find((a) => a.id === fromId);
 
@@ -93,7 +100,7 @@ function App() {
 
   const buildRaw = useCallback((): string => {
     const s = stateRef.current;
-    if (!s.account) throw new Error('Chưa chọn tài khoản gửi.');
+    if (!s.account) throw new TextError(() => tr('compose.noSender'));
     const text = s.plain ? s.plainText : (editor.current?.getText() ?? '');
     const html = s.plain ? undefined : editor.current?.getHtml();
     return buildMime({
@@ -115,7 +122,7 @@ function App() {
     if (!dirty.current || saving.current || done.current || !acc) return;
     saving.current = true;
     dirty.current = false;
-    setStatus('Đang lưu nháp…');
+    setStatus(() => tr('compose.saving'));
     try {
       const raw = buildRaw();
       const threadId = stateRef.current.init?.threadId;
@@ -126,10 +133,11 @@ function App() {
       }
       const d = draft.current ? await updateDraft(acc.id, draft.current.id, raw, threadId) : await createDraft(acc.id, raw, threadId);
       draft.current = { id: d.id, accountId: acc.id };
-      setStatus(`Đã lưu nháp lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`);
+      const savedAt = new Date();
+      setStatus(() => tr('compose.savedAt', { time: formatTime(savedAt) }));
     } catch (e) {
       dirty.current = true;
-      setStatus(`Lưu nháp lỗi: ${errorText(e)}`);
+      setStatus(() => tr('compose.saveFailed', { error: errorText(e) }));
     } finally {
       saving.current = false;
     }
@@ -171,7 +179,7 @@ function App() {
     const added: ComposeAttachment[] = [];
     for (const f of Array.from(files)) {
       if (total + f.size > MAX_TOTAL_BYTES) {
-        setError(`Tổng dung lượng đính kèm vượt quá 25MB — bỏ qua "${f.name}".`);
+        setError(() => tr('compose.tooLarge', { name: f.name }));
         continue;
       }
       total += f.size;
@@ -201,7 +209,7 @@ function App() {
 
   const applyTemplate = (t: Template, values: Record<string, string>) => {
     const subj = applyVariables(t.subject, values);
-    if (subj && (!subject.trim() || (subj !== subject && confirm('Thay tiêu đề hiện tại bằng tiêu đề của template?')))) setSubject(subj);
+    if (subj && (!subject.trim() || (subj !== subject && confirm(tr('compose.replaceSubject'))))) setSubject(subj);
     const html = applyVariables(t.body, values, escapeHtml);
     if (plain) {
       const text = htmlToText(html);
@@ -220,11 +228,11 @@ function App() {
   const send = async () => {
     setError('');
     const all = [to, cc, bcc];
-    if (!all.some((f) => parseAddressList(f).length)) return setError('Cần ít nhất một người nhận.');
+    if (!all.some((f) => parseAddressList(f).length)) return setError(() => tr('compose.needRecipient'));
     const bad = all.flatMap(invalidAddresses);
-    if (bad.length) return setError(`Địa chỉ không hợp lệ: ${bad.join(', ')}`);
-    if (!account) return setError('Chưa chọn tài khoản gửi.');
-    if (!subject.trim() && !confirm('Gửi thư không có tiêu đề?')) return;
+    if (bad.length) return setError(() => tr('compose.badAddress', { list: bad.join(', ') }));
+    if (!account) return setError(() => tr('compose.noSender'));
+    if (!subject.trim() && !confirm(tr('compose.confirmNoSubject'))) return;
     setSending(true);
     try {
       const raw = buildRaw();
@@ -233,17 +241,17 @@ function App() {
       dirty.current = false;
       if (draft.current) await deleteDraft(draft.current.accountId, draft.current.id).catch(() => undefined);
       void rememberAddresses(splitAddressList([to, cc, bcc].join(',')));
-      setStatus('Đã gửi.');
+      setStatus(() => tr('compose.sent'));
       window.close();
     } catch (e) {
-      setError(`Gửi thất bại: ${errorText(e)}`);
+      setError(() => tr('compose.sendFailed', { error: errorText(e) }));
     } finally {
       setSending(false);
     }
   };
 
   const discard = async () => {
-    if (!confirm('Huỷ thư này? Bản nháp (nếu có) sẽ bị xoá.')) return;
+    if (!confirm(tr('compose.confirmDiscard'))) return;
     done.current = true;
     dirty.current = false;
     if (draft.current) await deleteDraft(draft.current.accountId, draft.current.id).catch(() => undefined);
@@ -266,12 +274,12 @@ function App() {
     >
       {!init && (
         <div class="row center">
-          <Spinner /> <span class="muted">Đang tải…</span>
+          <Spinner /> <span class="muted">{tr('common.loadingDots')}</span>
         </div>
       )}
       <div class="field-row">
         <label class="field-label" for="from">
-          Từ
+          {tr('common.from')}
         </label>
         <select
           id="from"
@@ -284,7 +292,7 @@ function App() {
         >
           {accounts.map((a) => (
             <option key={a.id} value={a.id} disabled={a.needsReauth}>
-              {a.name} &lt;{a.email}&gt;{a.needsReauth ? ' — cần đăng nhập lại' : ''}
+              {a.name} &lt;{a.email}&gt;{a.needsReauth ? ` — ${tr('compose.needsSignIn')}` : ''}
             </option>
           ))}
         </select>
@@ -294,7 +302,7 @@ function App() {
           </button>
         )}
       </div>
-      <RecipientInput label="Tới" value={to} onChange={(v) => (setTo(v), markDirty())} suggestions={suggestions} autoFocus={!to} />
+      <RecipientInput label={tr('common.to')} value={to} onChange={(v) => (setTo(v), markDirty())} suggestions={suggestions} autoFocus={!to} />
       {showCc && (
         <>
           <RecipientInput label="Cc" value={cc} onChange={(v) => (setCc(v), markDirty())} suggestions={suggestions} />
@@ -303,7 +311,7 @@ function App() {
       )}
       <div class="field-row">
         <label class="field-label" for="subject">
-          Tiêu đề
+          {tr('common.subject')}
         </label>
         <input
           id="subject"
@@ -317,12 +325,12 @@ function App() {
       </div>
 
       <div class="row mode-row">
-        <div class="row segmented" role="group" aria-label="Chế độ soạn">
+        <div class="row segmented" role="group" aria-label={tr('compose.mode')}>
           <button aria-pressed={!plain} onClick={() => switchMode(false)}>
-            Định dạng
+            {tr('compose.rich')}
           </button>
           <button aria-pressed={plain} onClick={() => switchMode(true)}>
-            Văn bản thuần
+            {tr('compose.plain')}
           </button>
         </div>
         <span class="spacer" />
@@ -337,7 +345,7 @@ function App() {
           ref={plainRef}
           class="plain-editor grow"
           value={plainText}
-          aria-label="Nội dung thư"
+          aria-label={tr('common.messageBody')}
           onInput={(e) => {
             setPlainText(e.currentTarget.value);
             markDirty();
@@ -353,7 +361,7 @@ function App() {
               <span class="muted small">{formatBytes(a.size)}</span>
               <button
                 class="ghost icon"
-                aria-label={`Bỏ ${a.filename}`}
+                aria-label={tr('compose.removeFile', { name: a.filename })}
                 onClick={() => {
                   setAttachments((cur) => cur.filter((x) => x.id !== a.id));
                   markDirty();
@@ -363,7 +371,7 @@ function App() {
               </button>
             </span>
           ))}
-          <span class="muted small">Tổng {formatBytes(totalBytes)} / 25 MB</span>
+          <span class="muted small">{tr('compose.total', { size: formatBytes(totalBytes) })}</span>
         </div>
       )}
 
@@ -371,9 +379,9 @@ function App() {
 
       <footer class="row compose-footer">
         <button class="primary" disabled={sending || !init} onClick={() => void send()} title="Ctrl+Enter">
-          {sending ? 'Đang gửi…' : 'Gửi'}
+          {tr(sending ? 'compose.sending' : 'compose.send')}
         </button>
-        <button onClick={() => fileInput.current?.click()}>Đính kèm</button>
+        <button onClick={() => fileInput.current?.click()}>{tr('compose.attach')}</button>
         <input
           ref={fileInput}
           type="file"
@@ -387,10 +395,10 @@ function App() {
         <span class="spacer" />
         <span class="muted small">{status}</span>
         <button class="ghost" onClick={() => void saveDraft()} disabled={!init}>
-          Lưu nháp
+          {tr('compose.saveDraft')}
         </button>
         <button class="ghost danger" onClick={() => void discard()}>
-          Huỷ
+          {tr('compose.discard')}
         </button>
       </footer>
     </div>
@@ -398,4 +406,4 @@ function App() {
 }
 
 void initTheme();
-render(<App />, document.getElementById('app')!);
+void startI18n(() => render(<App />, document.getElementById('app')!));

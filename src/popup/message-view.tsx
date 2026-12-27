@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { displayName, parseAddressList } from '../lib/address';
+import { formatDateTime, formatWhen } from '../lib/format';
 import { getAttachment, getMessage, gmailWebUrl, header, modifyMessage, type GmailMessage } from '../lib/gmail-client';
+import { t } from '../lib/i18n';
 import { base64UrlToBase64, base64UrlToBytes, parseMessage, type AttachmentInfo, type ParsedBody } from '../lib/mail-parse';
 import { plainTextDocument, sanitizeEmailHtml } from '../lib/sanitize';
 import { rememberAddresses, type Account } from '../lib/storage';
 import { errorText, formatBytes, Spinner, type ToastState } from '../shared/components';
+import { useText } from '../shared/i18n';
 import { openCompose, sendToBackground } from '../shared/messages';
 import type { MailItem } from './mail-store';
 import { ext } from '../lib/ext';
@@ -58,7 +61,7 @@ export function MessageView({ account, messageId, onBack, onRead, onArchive, onT
   const [body, setBody] = useState<ParsedBody | null>(null);
   const [cidMap, setCidMap] = useState<Record<string, string>>({});
   const [showImages, setShowImages] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useText();
   const [showDetails, setShowDetails] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
 
@@ -87,7 +90,7 @@ export function MessageView({ account, messageId, onBack, onRead, onArchive, onT
           if (alive) setCidMap(map);
         }
       } catch (e) {
-        if (alive) setError(errorText(e));
+        if (alive) setError(() => errorText(e));
       }
     })();
     return () => {
@@ -152,7 +155,7 @@ export function MessageView({ account, messageId, onBack, onRead, onArchive, onT
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 30_000);
     } catch (e) {
-      showToast({ text: `Tải ${att.filename} thất bại: ${errorText(e)}` });
+      showToast({ text: () => t('message.downloadFailed', { name: att.filename, error: errorText(e) }) });
     }
   };
 
@@ -163,7 +166,7 @@ export function MessageView({ account, messageId, onBack, onRead, onArchive, onT
       void sendToBackground({ type: 'refresh-badge' });
       onBack();
     } catch (e) {
-      showToast({ text: errorText(e) });
+      showToast({ text: () => errorText(e) });
     }
   };
 
@@ -173,21 +176,21 @@ export function MessageView({ account, messageId, onBack, onRead, onArchive, onT
     <div class="message-view col">
       <div class="row toolbar">
         <button class="ghost" onClick={onBack}>
-          ← Quay lại
+          {t('common.back')}
         </button>
         <span class="spacer" />
         {msg && (
           <>
-            <button class="ghost" title="Archive" onClick={() => onArchive(toItem(account, msg))}>
-              Archive
+            <button class="ghost" title={t('common.archive')} onClick={() => onArchive(toItem(account, msg))}>
+              {t('common.archive')}
             </button>
-            <button class="ghost danger" title="Chuyển vào Thùng rác" onClick={() => onTrash(toItem(account, msg))}>
-              Xoá
+            <button class="ghost danger" title={t('message.moveToTrash')} onClick={() => onTrash(toItem(account, msg))}>
+              {t('common.delete')}
             </button>
             <button class="ghost" onClick={markUnread}>
-              Chưa đọc
+              {t('message.markUnread')}
             </button>
-            <a class="btn ghost" href={gmailWebUrl(account.email, messageId)} target="_blank" rel="noopener noreferrer" title="Mở trên Gmail">
+            <a class="btn ghost" href={gmailWebUrl(account.email, messageId)} target="_blank" rel="noopener noreferrer" title={t('common.openInGmail')}>
               ↗
             </a>
           </>
@@ -203,35 +206,35 @@ export function MessageView({ account, messageId, onBack, onRead, onArchive, onT
 
       {msg && (
         <>
-          <h2 class="msg-subject">{header(msg, 'Subject') || '(không tiêu đề)'}</h2>
+          <h2 class="msg-subject">{header(msg, 'Subject') || t('common.noSubject')}</h2>
           <div class="msg-head">
-            <button class="msg-from" onClick={() => setShowDetails((v) => !v)} title={showDetails ? 'Ẩn chi tiết' : 'Xem chi tiết'}>
+            <button class="msg-from" onClick={() => setShowDetails((v) => !v)} title={t(showDetails ? 'message.hideDetails' : 'message.showDetails')}>
               <span class="row">
                 <strong class="grow ellipsis">{displayName(header(msg, 'From'))}</strong>
                 <span class="muted small nowrap">{formatWhen(Number(msg.internalDate))}</span>
               </span>
               <span class="muted small ellipsis">
-                tới {shortRecipients(header(msg, 'To'), header(msg, 'Cc'))} {showDetails ? '▴' : '▾'}
+                {t('message.toLine', { names: shortRecipients(header(msg, 'To'), header(msg, 'Cc')) })} {showDetails ? '▴' : '▾'}
               </span>
             </button>
-            <button class="ghost icon" title="Trả lời" onClick={() => compose('reply')}>
+            <button class="ghost icon" title={t('message.reply')} onClick={() => compose('reply')}>
               ↩
             </button>
           </div>
           {showDetails && (
             <div class="msg-details small">
-              <div><span class="muted">Từ:</span> {header(msg, 'From')}</div>
-              <div><span class="muted">Tới:</span> {header(msg, 'To')}</div>
+              <div><span class="muted">{t('common.from')}:</span> {header(msg, 'From')}</div>
+              <div><span class="muted">{t('common.to')}:</span> {header(msg, 'To')}</div>
               {header(msg, 'Cc') && <div><span class="muted">Cc:</span> {header(msg, 'Cc')}</div>}
-              <div><span class="muted">Ngày:</span> {new Date(Number(msg.internalDate)).toLocaleString('vi-VN')}</div>
-              <div><span class="muted">Hộp thư:</span> <span style={{ color: account.color }}>{account.email}</span></div>
+              <div><span class="muted">{t('common.date')}:</span> {formatDateTime(new Date(Number(msg.internalDate)))}</div>
+              <div><span class="muted">{t('message.mailbox')}:</span> <span style={{ color: account.color }}>{account.email}</span></div>
             </div>
           )}
 
           {rendered?.hasRemoteImages && !showImages && (
             <div class="img-notice small muted">
-              Ảnh đã bị chặn để tránh bị theo dõi.{' '}
-              <button class="linkish" onClick={() => setShowImages(true)}>Hiện ảnh</button>
+              {t('message.imagesBlocked')}{' '}
+              <button class="linkish" onClick={() => setShowImages(true)}>{t('message.showImages')}</button>
             </div>
           )}
 
@@ -239,7 +242,7 @@ export function MessageView({ account, messageId, onBack, onRead, onArchive, onT
             <iframe
               ref={frame}
               class={`mail-frame${body?.html ? ' html' : ''}`}
-              title="Nội dung thư"
+              title={t('common.messageBody')}
               sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
               referrerpolicy="no-referrer"
               srcDoc={rendered.html}
@@ -249,21 +252,21 @@ export function MessageView({ account, messageId, onBack, onRead, onArchive, onT
 
           {body && body.attachments.length > 0 && (
             <div class="col attachments">
-              <h3>Tệp đính kèm ({body.attachments.length})</h3>
+              <h3>{t('message.attachments', { n: body.attachments.length })}</h3>
               {body.attachments.map((att) => (
                 <div class="row attachment" key={att.partId + att.filename}>
                   <span class="grow ellipsis">{att.filename}</span>
                   <span class="muted small">{formatBytes(att.size)}</span>
-                  <button onClick={() => void download(att)}>Tải về</button>
+                  <button onClick={() => void download(att)}>{t('message.download')}</button>
                 </div>
               ))}
             </div>
           )}
 
           <div class="row wrap reply-bar">
-            <button onClick={() => compose('reply')}>↩ Trả lời</button>
-            <button onClick={() => compose('replyAll')}>Trả lời tất cả</button>
-            <button onClick={() => compose('forward')}>↪ Chuyển tiếp</button>
+            <button onClick={() => compose('reply')}>↩ {t('message.reply')}</button>
+            <button onClick={() => compose('replyAll')}>{t('message.replyAll')}</button>
+            <button onClick={() => compose('forward')}>↪ {t('message.forward')}</button>
           </div>
         </>
       )}
@@ -271,18 +274,9 @@ export function MessageView({ account, messageId, onBack, onRead, onArchive, onT
   );
 }
 
-/** Hôm nay -> "14:05"; năm nay -> "14 thg 11"; khác năm -> "14/11/2025". */
-function formatWhen(ms: number): string {
-  const d = new Date(ms);
-  const now = new Date();
-  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-  if (d.getFullYear() === now.getFullYear()) return d.toLocaleDateString('vi-VN', { day: 'numeric', month: 'short' });
-  return d.toLocaleDateString('vi-VN');
-}
-
 /** "tôi, An, Bình +2" — tên ngắn gọn của người nhận (To + Cc). */
 function shortRecipients(to: string, cc: string): string {
   const names = [...parseAddressList(to), ...parseAddressList(cc)].map((a) => a.name || a.email.split('@')[0] || a.email);
-  if (!names.length) return '(không rõ)';
+  if (!names.length) return t('common.unknown');
   return names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', ');
 }

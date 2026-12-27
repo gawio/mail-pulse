@@ -1,4 +1,5 @@
 /** Logic template: biến {{...}}, thay thế, import/export JSON. Không phụ thuộc DOM (test được trong Node). */
+import { t as tr, TextError } from './i18n';
 import type { Template } from './storage';
 
 export const BUILTIN_VARS = ['name', 'email', 'date'] as const;
@@ -21,10 +22,6 @@ export function applyVariables(text: string, values: Record<string, string>, esc
 /** Các biến còn thiếu giá trị (biến tự định nghĩa luôn cần hỏi; biến dựng sẵn chỉ hỏi khi trống). */
 export function missingVariables(vars: string[], known: Record<string, string>): string[] {
   return vars.filter((v) => !known[v]?.trim());
-}
-
-export function formatToday(d = new Date()): string {
-  return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
 export interface TemplateExport {
@@ -56,14 +53,14 @@ export function parseTemplateImport(json: string, validAccountIds: string[], cle
   try {
     data = JSON.parse(json);
   } catch {
-    throw new Error('File không phải JSON hợp lệ.');
+    throw new TextError(() => tr('templates.notJson'));
   }
   const arr = Array.isArray(data) ? data : (data as { templates?: unknown } | null)?.templates;
-  if (!Array.isArray(arr)) throw new Error('Không tìm thấy danh sách templates trong file.');
-  if (arr.length > MAX_IMPORT) throw new Error(`Tối đa ${MAX_IMPORT} template mỗi lần import.`);
+  if (!Array.isArray(arr)) throw new TextError(() => tr('templates.noList'));
+  if (arr.length > MAX_IMPORT) throw new TextError(() => tr('templates.tooMany', { max: MAX_IMPORT }));
   return arr.map((raw, i) => {
     const t = raw as Partial<Record<keyof Template, unknown>>;
-    if (typeof t.name !== 'string' || !t.name.trim()) throw new Error(`Template #${i + 1} thiếu tên.`);
+    if (typeof t.name !== 'string' || !t.name.trim()) throw new TextError(() => tr('templates.missingName', { index: i + 1 }));
     const str = (v: unknown) => (typeof v === 'string' ? v.slice(0, MAX_FIELD) : '');
     const accountId = typeof t.accountId === 'string' && validAccountIds.includes(t.accountId) ? t.accountId : undefined;
     return { id: newId(), name: t.name.trim().slice(0, 200), subject: str(t.subject), body: cleanBody(str(t.body)), accountId };

@@ -3,6 +3,8 @@
  * dựng URL, đọc redirect, đọc phản hồi token, phân loại lỗi. Tách riêng để test được trong Node.
  */
 
+import { t, TextError } from './i18n';
+
 export const AUTH_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
 export const TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
 
@@ -61,10 +63,10 @@ export function parseAuthRedirect(redirect: string, expectedState: string): stri
   const u = new URL(redirect);
   const params = u.search.length > 1 ? u.searchParams : new URLSearchParams(u.hash.slice(1));
   const err = params.get('error');
-  if (err) throw new Error(`OAuth lỗi: ${err}`);
-  if (params.get('state') !== expectedState) throw new Error('OAuth state không khớp.');
+  if (err) throw new TextError(() => t('auth.oauthError', { error: err }));
+  if (params.get('state') !== expectedState) throw new TextError(() => t('auth.badState'));
   const code = params.get('code');
-  if (!code) throw new Error('Không nhận được mã xác thực (code).');
+  if (!code) throw new TextError(() => t('auth.noCode'));
   return code;
 }
 
@@ -85,7 +87,7 @@ interface RawTokenResponse {
 
 export function parseTokenResponse(raw: RawTokenResponse, now = Date.now()): TokenResponse {
   const expiresIn = Number(raw.expires_in ?? 0);
-  if (!raw.access_token || !expiresIn) throw new Error('Thiếu access_token.');
+  if (!raw.access_token || !expiresIn) throw new TextError(() => t('auth.noAccessToken'));
   return {
     accessToken: raw.access_token,
     expiresAt: now + expiresIn * 1000,

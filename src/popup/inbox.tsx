@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { displayName } from '../lib/address';
+import { formatWhen } from '../lib/format';
 import { gmailWebUrl } from '../lib/gmail-client';
+import { resolveText, t, type Text } from '../lib/i18n';
 import { getSession, onStorageChange, setSession, type Account } from '../lib/storage';
 import { errorText, Spinner, type ToastState } from '../shared/components';
-import { archive, formatTime, loadNextPage, markRead, trash, unarchive, untrash, type MailItem, type PageState } from './mail-store';
+import { archive, loadNextPage, markRead, trash, unarchive, untrash, type MailItem, type PageState } from './mail-store';
 import { MessageView } from './message-view';
 
 interface Props {
@@ -23,7 +25,7 @@ export function Inbox({ accounts, allAccounts, showToast }: Props) {
   const [items, setItems] = useState<MailItem[]>([]);
   const [page, setPage] = useState<PageState>({ tokens: {}, started: false });
   const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState<string[]>([]);
+  const [errors, setErrors] = useState<Text[]>([]);
   const [query, setQuery] = useState('');
   const [draftQuery, setDraftQuery] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -91,7 +93,7 @@ export function Inbox({ accounts, allAccounts, showToast }: Props) {
       await markRead(list, read);
     } catch (e) {
       patchItems(keys, { unread: read });
-      showToast({ text: errorText(e) });
+      showToast({ text: () => errorText(e) });
     }
   };
 
@@ -105,22 +107,22 @@ export function Inbox({ accounts, allAccounts, showToast }: Props) {
       await (kind === 'archive' ? archive(list) : trash(list));
     } catch (e) {
       setItems((cur) => mergeItems(cur, list));
-      showToast({ text: errorText(e) });
+      showToast({ text: () => errorText(e) });
       return;
     }
     const n = list.length;
     showToast({
-      text: kind === 'archive' ? `Đã archive ${n} thư` : `Đã chuyển ${n} thư vào Thùng rác`,
+      text: () => t(kind === 'archive' ? 'inbox.archived' : 'inbox.trashed', { n }),
       ms: 5000,
       action: {
-        label: 'Hoàn tác',
+        label: () => t('inbox.undo'),
         run: () => {
           void (kind === 'archive' ? unarchive(list) : untrash(list))
             .then(() => {
               setItems((cur) => mergeItems(cur, list));
-              showToast({ text: 'Đã hoàn tác', ms: 2000 });
+              showToast({ text: () => t('inbox.undone'), ms: 2000 });
             })
-            .catch((e: unknown) => showToast({ text: errorText(e) }));
+            .catch((e: unknown) => showToast({ text: () => errorText(e) }));
         },
       },
     });
@@ -164,14 +166,14 @@ export function Inbox({ accounts, allAccounts, showToast }: Props) {
           <input
             class="grow"
             type="search"
-            placeholder="Tìm kiếm (cú pháp Gmail, vd: from:an is:unread)"
+            placeholder={t('inbox.search')}
             value={draftQuery}
             onInput={(e) => {
               setDraftQuery(e.currentTarget.value);
               if (!e.currentTarget.value && query) setQuery('');
             }}
           />
-          <button type="button" class="ghost icon" title="Làm mới" onClick={() => void load(true)} disabled={loading}>
+          <button type="button" class="ghost icon" title={t('common.refresh')} onClick={() => void load(true)} disabled={loading}>
             ↻
           </button>
         </form>
@@ -179,25 +181,25 @@ export function Inbox({ accounts, allAccounts, showToast }: Props) {
         <div class="row toolbar">
           <input
             type="checkbox"
-            aria-label="Chọn tất cả"
+            aria-label={t('inbox.selectAll')}
             checked={allSelected}
             onChange={() => setSelected(allSelected ? new Set() : new Set(items.map((i) => i.key)))}
           />
           {selected.size > 0 ? (
             <>
-              <span class="small muted">{selected.size} đã chọn</span>
+              <span class="small muted">{t('inbox.selected', { n: selected.size })}</span>
               <span class="spacer" />
-              <button class="ghost" onClick={() => doMarkRead(selectedItems, true)}>Đã đọc</button>
-              <button class="ghost" onClick={() => doMarkRead(selectedItems, false)}>Chưa đọc</button>
-              <button class="ghost" onClick={() => removeWithUndo(selectedItems, 'archive')}>Archive</button>
-              <button class="ghost danger" onClick={() => removeWithUndo(selectedItems, 'trash')}>Xoá</button>
+              <button class="ghost" title={t('inbox.markRead')} onClick={() => doMarkRead(selectedItems, true)}>{t('inbox.read')}</button>
+              <button class="ghost" title={t('inbox.markUnread')} onClick={() => doMarkRead(selectedItems, false)}>{t('inbox.unread')}</button>
+              <button class="ghost" onClick={() => removeWithUndo(selectedItems, 'archive')}>{t('common.archive')}</button>
+              <button class="ghost danger" onClick={() => removeWithUndo(selectedItems, 'trash')}>{t('common.delete')}</button>
             </>
           ) : (
-            <span class="small muted">{query ? `Kết quả cho "${query}"` : 'Hộp thư đến'}</span>
+            <span class="small muted">{query ? t('inbox.results', { query }) : t('inbox.inbox')}</span>
           )}
         </div>
 
-        {errors.map((e) => (
+        {errors.map(resolveText).map((e) => (
           <div class="banner small" key={e}>
             {e}
           </div>
@@ -208,27 +210,27 @@ export function Inbox({ accounts, allAccounts, showToast }: Props) {
             const acc = byId.get(it.accountId);
             return (
               <li key={it.key} class={`mail-row${it.unread ? ' unread' : ''}${selected.has(it.key) ? ' selected' : ''}`}>
-                <input type="checkbox" aria-label="Chọn" checked={selected.has(it.key)} onChange={() => toggle(it.key)} />
+                <input type="checkbox" aria-label={t('inbox.select')} checked={selected.has(it.key)} onChange={() => toggle(it.key)} />
                 <button class="mail-main" onClick={() => setOpen({ accountId: it.accountId, id: it.id })}>
                   <div class="row">
                     {multi && acc && <span class="dot" style={{ background: acc.color }} title={acc.email} />}
-                    <span class="grow ellipsis from">{displayName(it.from) || '(không rõ)'}</span>
-                    <span class="small muted time">{formatTime(it.date)}</span>
+                    <span class="grow ellipsis from">{displayName(it.from) || t('common.unknown')}</span>
+                    <span class="small muted time">{formatWhen(it.date)}</span>
                   </div>
-                  <div class="ellipsis subject">{it.subject || '(không tiêu đề)'}</div>
+                  <div class="ellipsis subject">{it.subject || t('common.noSubject')}</div>
                   <div class="ellipsis small muted">{it.snippet}</div>
                 </button>
                 <div class="row-actions">
-                  <button class="ghost icon" title={it.unread ? 'Đánh dấu đã đọc' : 'Đánh dấu chưa đọc'} onClick={() => doMarkRead([it], it.unread)}>
+                  <button class="ghost icon" title={t(it.unread ? 'inbox.markRead' : 'inbox.markUnread')} onClick={() => doMarkRead([it], it.unread)}>
                     {it.unread ? '◉' : '○'}
                   </button>
-                  <button class="ghost icon" title="Archive" onClick={() => removeWithUndo([it], 'archive')}>
+                  <button class="ghost icon" title={t('common.archive')} onClick={() => removeWithUndo([it], 'archive')}>
                     ⤓
                   </button>
-                  <button class="ghost icon danger" title="Xoá (chuyển vào Thùng rác)" onClick={() => removeWithUndo([it], 'trash')}>
+                  <button class="ghost icon danger" title={t('inbox.trash')} onClick={() => removeWithUndo([it], 'trash')}>
                     ✕
                   </button>
-                  <a class="btn ghost icon" title="Mở trên Gmail" href={acc ? gmailWebUrl(acc.email, it.id) : '#'} target="_blank" rel="noopener noreferrer">
+                  <a class="btn ghost icon" title={t('common.openInGmail')} href={acc ? gmailWebUrl(acc.email, it.id) : '#'} target="_blank" rel="noopener noreferrer">
                     ↗
                   </a>
                 </div>
@@ -242,10 +244,10 @@ export function Inbox({ accounts, allAccounts, showToast }: Props) {
             <Spinner />
           </div>
         )}
-        {!loading && items.length === 0 && <p class="muted center">{query ? 'Không tìm thấy thư nào.' : 'Hộp thư đến trống.'}</p>}
+        {!loading && items.length === 0 && <p class="muted center">{t(query ? 'inbox.noResults' : 'inbox.empty')}</p>}
         {!loading && hasMore && (
           <button class="load-more" onClick={() => void load(false)}>
-            Tải thêm
+            {t('inbox.more')}
           </button>
         )}
       </div>

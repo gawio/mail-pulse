@@ -35,7 +35,7 @@ export function buildManifest(opts: ManifestOptions): Record<string, unknown> {
     name: 'Mail Pulse',
     short_name: 'Mail Pulse',
     version: '0.1.2',
-    description: 'Gmail + Google Calendar mini client. Không backend, không telemetry.',
+    description: 'Gmail + Google Calendar mini client. No backend, no telemetry.',
     icons: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png' },
     action: {
       default_title: 'Mail Pulse',
@@ -53,7 +53,7 @@ export function buildManifest(opts: ManifestOptions): Record<string, unknown> {
       ...common,
       background: { page: 'background.html' },
       permissions: ['identity', 'alarms', 'notifications', 'storage'],
-      commands: { _execute_action: { suggested_key: SHORTCUT, description: 'Mở Mail Pulse' } },
+      commands: { _execute_action: { suggested_key: SHORTCUT, description: 'Open Mail Pulse' } },
       browser_specific_settings: {
         gecko: {
           id: opts.geckoId,
@@ -73,6 +73,6 @@ export function buildManifest(opts: ManifestOptions): Record<string, unknown> {
     ...(opts.key ? { key: opts.key } : {}),
     background: { service_worker: 'background.js', type: 'module' },
     permissions: ['identity', 'alarms', 'notifications', 'storage'],
-    commands: { _execute_action: { suggested_key: SHORTCUT, description: 'Mở Mail Pulse' } },
+    commands: { _execute_action: { suggested_key: SHORTCUT, description: 'Open Mail Pulse' } },
   };
 }

@@ -18,7 +18,8 @@ tracking, and it only talks to Google.
 - Works on several computers with the same Google account.
 - Has light and dark themes.
 
-The interface is in Vietnamese.
+The interface is in English by default. To use Vietnamese, open Settings and choose **Tiếng Việt** under
+**Language / Ngôn ngữ**. The choice is saved on each computer.
 
 ## Everyday commands
 
@@ -39,8 +40,8 @@ Run these in the project folder. `make` on its own lists them all.
 - **Removing an account** only affects the computer you are using. To cut off every computer, for example after losing a
   laptop, use <https://myaccount.google.com/permissions>.
 - **A `!` on the icon** means an account needs you to sign in again.
-- **New-mail notifications** are off by default. Turn them on in Settings → Notifications (*Cài đặt → Thông báo*).
-- **Images from the internet** are blocked in emails until you click *Hiện ảnh* (Show images).
+- **New-mail notifications** are off by default. Turn them on in Settings → Notifications.
+- **Images from the internet** are blocked in emails until you click **Show images**.
 
 ---
 
@@ -121,6 +122,7 @@ does not use.
 | `src/compose/` | Compose window |
 | `src/settings/` | Settings page |
 | `src/lib/` | Sign-in, Google APIs, storage, email parsing and cleaning |
+| `src/lib/locales/` | Interface text in English and Vietnamese |
 | `src/shared/` | Theme, common components, editor |
 | `src/manifest.ts` | Extension manifest and version number |
 | `scripts/` | Extension key and icon generators |

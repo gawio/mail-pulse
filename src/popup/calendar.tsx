@@ -11,9 +11,13 @@ import {
   type CalEvent,
 } from '../lib/calendar-client';
 import { isReauthError } from '../lib/auth';
+import { formatDate, formatDateTime, formatLongDay, formatShortDay, formatTime } from '../lib/format';
+import { resolveText, t, type Text } from '../lib/i18n';
+import type { MessageKey } from '../lib/locales/en';
 import { htmlToText } from '../lib/mail-parse';
 import type { Account } from '../lib/storage';
 import { errorText, Spinner, type ToastState } from '../shared/components';
+import { useText } from '../shared/i18n';
 import { sendToBackground } from '../shared/messages';
 
 interface Item {
@@ -41,13 +45,11 @@ function addDays(d: Date, n: number): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 }
 
-const fmtTime = (d: Date) => d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-
 function dayLabel(d: Date, today: Date): string {
   const diff = Math.round((startOfDay(d).getTime() - today.getTime()) / 86_400_000);
-  const base = d.toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'numeric' });
-  if (diff === 0) return `Hôm nay · ${base}`;
-  if (diff === 1) return `Ngày mai · ${base}`;
+  const base = formatLongDay(d);
+  if (diff === 0) return t('calendar.today', { date: base });
+  if (diff === 1) return t('calendar.tomorrow', { date: base });
   return base.charAt(0).toUpperCase() + base.slice(1);
 }
 
@@ -60,23 +62,28 @@ function timeRange(it: Item): string {
   if (it.allDay) {
     const lastDay = addDays(it.end, -1);
     return lastDay.getTime() > it.start.getTime()
-      ? `Cả ngày, ${it.start.toLocaleDateString('vi-VN')} – ${lastDay.toLocaleDateString('vi-VN')}`
-      : `Cả ngày, ${it.start.toLocaleDateString('vi-VN')}`;
+      ? `${t('calendar.allDay')}, ${formatDate(it.start)} – ${formatDate(lastDay)}`
+      : `${t('calendar.allDay')}, ${formatDate(it.start)}`;
   }
   const sameDay = it.start.toDateString() === it.end.toDateString();
   return sameDay
-    ? `${it.start.toLocaleDateString('vi-VN', { weekday: 'short', day: 'numeric', month: 'numeric' })}, ${fmtTime(it.start)} – ${fmtTime(it.end)}`
-    : `${it.start.toLocaleString('vi-VN')} – ${it.end.toLocaleString('vi-VN')}`;
+    ? `${formatShortDay(it.start)}, ${formatTime(it.start)} – ${formatTime(it.end)}`
+    : `${formatDateTime(it.start)} – ${formatDateTime(it.end)}`;
 }
 
 const STATUS: Record<string, string> = { accepted: '✓', declined: '✗', tentative: '?', needsAction: '·' };
-const STATUS_TEXT: Record<string, string> = { accepted: 'Đồng ý', declined: 'Từ chối', tentative: 'Có thể', needsAction: 'Chưa trả lời' };
+const STATUS_TEXT: Record<string, MessageKey> = {
+  accepted: 'calendar.accepted',
+  declined: 'calendar.declined',
+  tentative: 'calendar.tentative',
+  needsAction: 'calendar.needsAction',
+};
 
 export function CalendarView({ accounts, showToast }: Props) {
   const [items, setItems] = useState<Item[]>([]);
   const [calendars, setCalendars] = useState<{ account: Account; cal: CalendarEntry }[]>([]);
   const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState<string[]>([]);
+  const [errors, setErrors] = useState<Text[]>([]);
   const [selected, setSelected] = useState<Item | null>(null);
   const [creating, setCreating] = useState(false);
   const accountKey = accounts.map((a) => a.id).join(',');
@@ -86,7 +93,7 @@ export function CalendarView({ accounts, showToast }: Props) {
     setLoading(true);
     const from = startOfDay(new Date());
     const to = addDays(from, DAYS);
-    const errs: string[] = [];
+    const errs: Text[] = [];
     const cals: { account: Account; cal: CalendarEntry }[] = [];
     const results = await Promise.all(
       accounts
@@ -110,7 +117,7 @@ export function CalendarView({ accounts, showToast }: Props) {
             );
             return perCal.flat();
           } catch (e) {
-            if (!isReauthError(e)) errs.push(`${account.email}: ${errorText(e)}`);
+            if (!isReauthError(e)) errs.push(() => `${account.email}: ${errorText(e)}`);
             return [];
           }
         }),
@@ -154,10 +161,10 @@ export function CalendarView({ accounts, showToast }: Props) {
     <div class="calendar col">
       <div class="row toolbar">
         <button class="primary" onClick={() => setCreating((c) => !c)} aria-expanded={creating}>
-          + Sự kiện
+          {t('calendar.newEvent')}
         </button>
         <span class="spacer" />
-        <button class="ghost icon" title="Làm mới" onClick={() => void load()} disabled={loading}>
+        <button class="ghost icon" title={t('common.refresh')} onClick={() => void load()} disabled={loading}>
           ↻
         </button>
       </div>
@@ -167,13 +174,13 @@ export function CalendarView({ accounts, showToast }: Props) {
           onCancel={() => setCreating(false)}
           onCreated={(ev, acc) => {
             setCreating(false);
-            showToast({ text: `Đã tạo "${ev.summary}" trong ${acc.email}`, ms: 3000 });
+            showToast({ text: () => t('calendar.created', { title: ev.summary ?? '', email: acc.email }), ms: 3000 });
             void load();
             void sendToBackground({ type: 'calendar-sync' });
           }}
         />
       )}
-      {errors.map((e) => (
+      {errors.map(resolveText).map((e) => (
         <div class="banner small" key={e}>
           {e}
         </div>
@@ -186,11 +193,11 @@ export function CalendarView({ accounts, showToast }: Props) {
       {days.map((d) => (
         <section class="cal-day" key={d.start.getTime()}>
           <h3 class={d.start.getTime() === today.getTime() ? 'today' : ''}>{dayLabel(d.start, today)}</h3>
-          {d.items.length === 0 && <div class="muted small cal-empty">Không có sự kiện</div>}
+          {d.items.length === 0 && <div class="muted small cal-empty">{t('calendar.noEvents')}</div>}
           {d.items.map((it) => (
             <button key={it.key + d.start.getTime()} class="cal-event" style={{ borderLeftColor: it.account.color }} onClick={() => setSelected(it)}>
-              <span class="cal-time small muted">{it.allDay ? 'Cả ngày' : `${fmtTime(it.start)} – ${fmtTime(it.end)}`}</span>
-              <span class="ellipsis cal-title">{it.ev.summary || '(Không tiêu đề)'}</span>
+              <span class="cal-time small muted">{it.allDay ? t('calendar.allDay') : `${formatTime(it.start)} – ${formatTime(it.end)}`}</span>
+              <span class="ellipsis cal-title">{it.ev.summary || t('common.noTitle')}</span>
               {meetLink(it.ev) && <span class="small muted">Meet</span>}
             </button>
           ))}
@@ -208,17 +215,17 @@ function EventDetail({ item, onBack }: { item: Item; onBack: () => void }) {
     <div class="col event-detail">
       <div class="row toolbar">
         <button class="ghost" onClick={onBack}>
-          ← Quay lại
+          {t('common.back')}
         </button>
         <span class="spacer" />
         {ev.htmlLink && (
           <a class="btn ghost" href={ev.htmlLink} target="_blank" rel="noopener noreferrer">
-            Mở trên Google Calendar ↗
+            {t('calendar.openInGoogle')}
           </a>
         )}
       </div>
       <div class="col detail-body">
-        <h2>{ev.summary || '(Không tiêu đề)'}</h2>
+        <h2>{ev.summary || t('common.noTitle')}</h2>
         <div>{timeRange(item)}</div>
         <div class="row small muted">
           <span class="dot" style={{ background: item.account.color }} />
@@ -226,28 +233,28 @@ function EventDetail({ item, onBack }: { item: Item; onBack: () => void }) {
         </div>
         {ev.location && (
           <div>
-            <span class="muted">Địa điểm: </span>
+            <span class="muted">{t('calendar.location')}: </span>
             {ev.location}
           </div>
         )}
         {meet && (
           <div>
             <a class="btn primary meet-btn" href={meet} target="_blank" rel="noopener noreferrer">
-              Tham gia Google Meet
+              {t('calendar.joinMeet')}
             </a>
             <div class="small muted">{meet}</div>
           </div>
         )}
         {ev.attendees && ev.attendees.length > 0 && (
           <div class="col attendees">
-            <h3>Người tham dự ({ev.attendees.length})</h3>
+            <h3>{t('calendar.attendees', { n: ev.attendees.length })}</h3>
             {ev.attendees.map((a) => (
-              <div class="row small" key={a.email} title={STATUS_TEXT[a.responseStatus ?? 'needsAction']}>
+              <div class="row small" key={a.email} title={t(STATUS_TEXT[a.responseStatus ?? 'needsAction'] ?? 'calendar.needsAction')}>
                 <span class={`att-status ${a.responseStatus ?? ''}`}>{STATUS[a.responseStatus ?? 'needsAction']}</span>
                 <span class="ellipsis grow">
                   {a.displayName ? `${a.displayName} <${a.email}>` : a.email}
-                  {a.organizer ? ' · tổ chức' : ''}
-                  {a.optional ? ' · không bắt buộc' : ''}
+                  {a.organizer ? ` · ${t('calendar.organizer')}` : ''}
+                  {a.optional ? ` · ${t('calendar.optional')}` : ''}
                 </span>
               </div>
             ))}
@@ -278,23 +285,23 @@ function QuickCreate({
   const [target, setTarget] = useState(defaultTarget ? `${defaultTarget.account.id}|${defaultTarget.cal.id}` : '');
   const [withMeet, setWithMeet] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useText();
 
   const submit = async (e: Event) => {
     e.preventDefault();
     setError('');
     const s = new Date(start);
     const en = new Date(end);
-    if (!title.trim()) return setError('Cần tiêu đề.');
-    if (!(en > s)) return setError('Thời gian kết thúc phải sau thời gian bắt đầu.');
+    if (!title.trim()) return setError(() => t('calendar.needTitle'));
+    if (!(en > s)) return setError(() => t('calendar.endBeforeStart'));
     const sel = calendars.find((c) => `${c.account.id}|${c.cal.id}` === target);
-    if (!sel) return setError('Chọn lịch.');
+    if (!sel) return setError(() => t('calendar.chooseCalendar'));
     setBusy(true);
     try {
       const ev = await insertEvent(sel.account.id, sel.cal.id, { summary: title.trim(), start: s, end: en, withMeet });
       onCreated(ev, sel.account);
     } catch (err) {
-      setError(errorText(err));
+      setError(() => errorText(err));
     } finally {
       setBusy(false);
     }
@@ -302,10 +309,10 @@ function QuickCreate({
 
   return (
     <form class="card col quick-create" onSubmit={submit}>
-      <input placeholder="Tiêu đề sự kiện" value={title} autoFocus onInput={(e) => setTitle(e.currentTarget.value)} />
+      <input placeholder={t('calendar.titlePlaceholder')} value={title} autoFocus onInput={(e) => setTitle(e.currentTarget.value)} />
       <div class="row wrap">
         <label class="col small">
-          Bắt đầu
+          {t('calendar.start')}
           <input
             type="datetime-local"
             value={start}
@@ -319,11 +326,11 @@ function QuickCreate({
           />
         </label>
         <label class="col small">
-          Kết thúc
+          {t('calendar.end')}
           <input type="datetime-local" value={end} onInput={(e) => setEnd(e.currentTarget.value)} />
         </label>
       </div>
-      <select value={target} onChange={(e) => setTarget(e.currentTarget.value)} aria-label="Lịch">
+      <select value={target} onChange={(e) => setTarget(e.currentTarget.value)} aria-label={t('popup.calendar')}>
         {calendars.map((c) => (
           <option key={`${c.account.id}|${c.cal.id}`} value={`${c.account.id}|${c.cal.id}`}>
             {c.account.email} — {c.cal.summary}
@@ -332,15 +339,15 @@ function QuickCreate({
       </select>
       <label>
         <input type="checkbox" checked={withMeet} onChange={(e) => setWithMeet(e.currentTarget.checked)} />
-        Thêm Google Meet
+        {t('calendar.addMeet')}
       </label>
       {error && <div class="error small">{error}</div>}
       <div class="row">
         <button type="submit" class="primary" disabled={busy}>
-          {busy ? 'Đang tạo…' : 'Tạo'}
+          {t(busy ? 'calendar.creating' : 'calendar.create')}
         </button>
         <button type="button" onClick={onCancel}>
-          Huỷ
+          {t('common.cancel')}
         </button>
       </div>
     </form>

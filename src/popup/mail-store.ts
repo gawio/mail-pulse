@@ -3,6 +3,7 @@ import { parseAddressList } from '../lib/address';
 import { isReauthError } from '../lib/auth';
 import { batchModify, getMessage, header, listMessages, modifyMessage, trashMessage, untrashMessage } from '../lib/gmail-client';
 import { mapLimit } from '../lib/http';
+import type { Text } from '../lib/i18n';
 import { rememberAddresses, type Account } from '../lib/storage';
 import { sendToBackground } from '../shared/messages';
 
@@ -64,9 +65,9 @@ export async function loadNextPage(
   accounts: Account[],
   q: string,
   state: PageState,
-): Promise<{ items: MailItem[]; state: PageState; errors: string[] }> {
+): Promise<{ items: MailItem[]; state: PageState; errors: Text[] }> {
   const targets = accounts.filter((a) => !a.needsReauth && (!state.started || state.tokens[a.id]));
-  const errors: string[] = [];
+  const errors: Text[] = [];
   const tokens: Record<string, string | undefined> = { ...state.tokens };
   const results = await Promise.all(
     targets.map(async (a) => {
@@ -76,7 +77,7 @@ export async function loadNextPage(
         return r.items;
       } catch (e) {
         // Lỗi đăng nhập đã có banner "cần đăng nhập lại" ở trên — không lặp lại.
-        if (!isReauthError(e)) errors.push(`${a.email}: ${e instanceof Error ? e.message : e}`);
+        if (!isReauthError(e)) errors.push(() => `${a.email}: ${e instanceof Error ? e.message : e}`);
         tokens[a.id] = undefined;
         return [];
       }
@@ -115,11 +116,3 @@ export const untrash = (items: MailItem[]) =>
       await modifyMessage(acc, id, ['INBOX'], []);
     }),
   );
-
-export function formatTime(ms: number): string {
-  const d = new Date(ms);
-  const now = new Date();
-  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-  if (d.getFullYear() === now.getFullYear()) return d.toLocaleDateString('vi-VN', { day: 'numeric', month: 'short' });
-  return d.toLocaleDateString('vi-VN');
-}

@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef } from 'preact/hooks';
 import { cleanFragment, cleanNode, fragmentToEmailHtml, textToNodes } from '../lib/html-clean';
+import { t } from '../lib/i18n';
 
 export interface EditorHandle {
   getHtml(): string;
@@ -65,10 +66,10 @@ export function RichEditor({ handle, onChange, initialHtml }: EditorProps) {
   };
 
   const addLink = () => {
-    const url = prompt('Địa chỉ liên kết (https://…)', 'https://');
+    const url = prompt(t('editor.linkPrompt'), 'https://');
     if (!url) return;
     if (!/^(https?:|mailto:)/i.test(url.trim())) {
-      alert('Chỉ hỗ trợ liên kết http(s) hoặc mailto.');
+      alert(t('editor.linkInvalid'));
       return;
     }
     exec('createLink', url.trim());
@@ -96,20 +97,20 @@ export function RichEditor({ handle, onChange, initialHtml }: EditorProps) {
   return (
     <div class="editor-wrap">
       <div class="row editor-toolbar" role="toolbar">
-        <button type="button" class="ghost icon" title="Đậm (Ctrl+B)" onMouseDown={(e) => e.preventDefault()} onClick={() => exec('bold')}>
+        <button type="button" class="ghost icon" title={t('editor.bold')} onMouseDown={(e) => e.preventDefault()} onClick={() => exec('bold')}>
           <b>B</b>
         </button>
-        <button type="button" class="ghost icon" title="Nghiêng (Ctrl+I)" onMouseDown={(e) => e.preventDefault()} onClick={() => exec('italic')}>
+        <button type="button" class="ghost icon" title={t('editor.italic')} onMouseDown={(e) => e.preventDefault()} onClick={() => exec('italic')}>
           <i>I</i>
         </button>
-        <button type="button" class="ghost" title="Chèn liên kết" onMouseDown={(e) => e.preventDefault()} onClick={addLink}>
-          Link
+        <button type="button" class="ghost" title={t('editor.insertLink')} onMouseDown={(e) => e.preventDefault()} onClick={addLink}>
+          {t('editor.link')}
         </button>
-        <button type="button" class="ghost" title="Danh sách gạch đầu dòng" onMouseDown={(e) => e.preventDefault()} onClick={() => exec('insertUnorderedList')}>
-          • Danh sách
+        <button type="button" class="ghost" title={t('editor.bullets')} onMouseDown={(e) => e.preventDefault()} onClick={() => exec('insertUnorderedList')}>
+          • {t('editor.list')}
         </button>
-        <button type="button" class="ghost" title="Danh sách đánh số" onMouseDown={(e) => e.preventDefault()} onClick={() => exec('insertOrderedList')}>
-          1. Danh sách
+        <button type="button" class="ghost" title={t('editor.numbers')} onMouseDown={(e) => e.preventDefault()} onClick={() => exec('insertOrderedList')}>
+          1. {t('editor.list')}
         </button>
       </div>
       <div
@@ -118,7 +119,7 @@ export function RichEditor({ handle, onChange, initialHtml }: EditorProps) {
         contentEditable
         role="textbox"
         aria-multiline="true"
-        aria-label="Nội dung thư"
+        aria-label={t('common.messageBody')}
         onInput={onChange}
         onPaste={onPaste}
         onDrop={(e) => e.preventDefault()}

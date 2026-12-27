@@ -29,8 +29,8 @@ describe('templates', () => {
   });
 
   it('báo lỗi file sai', () => {
-    expect(() => parseTemplateImport('nope', [], (h) => h, () => 'x')).toThrow(/JSON/);
-    expect(() => parseTemplateImport('{"a":1}', [], (h) => h, () => 'x')).toThrow(/templates/);
-    expect(() => parseTemplateImport('[{"subject":"x"}]', [], (h) => h, () => 'x')).toThrow(/thiếu tên/);
+    expect(() => parseTemplateImport('nope', [], (h) => h, () => 'x')).toThrow(/valid JSON/);
+    expect(() => parseTemplateImport('{"a":1}', [], (h) => h, () => 'x')).toThrow(/no list of templates/);
+    expect(() => parseTemplateImport('[{"subject":"x"}]', [], (h) => h, () => 'x')).toThrow(/#1 has no name/);
   });
 });

@@ -1,9 +1,13 @@
 import { useRef, useState } from 'preact/hooks';
 import { cleanHtmlString } from '../lib/html-clean';
+import { t as tr } from '../lib/i18n';
 import { updateLocal, type Template } from '../lib/storage';
 import { BUILTIN_VARS, exportTemplates, extractVariables, parseTemplateImport } from '../lib/templates';
 import { errorText, useLocal } from '../shared/components';
+import { useText } from '../shared/i18n';
 import { RichEditor, type EditorHandle } from '../shared/editor';
+
+const showVars = (vars: readonly string[]) => vars.map((v) => `{{${v}}}`).join(', ');
 
 function TemplateForm({ initial, onDone }: { initial: Template; onDone: () => void }) {
   const accounts = useLocal('accounts') ?? [];
@@ -16,7 +20,7 @@ function TemplateForm({ initial, onDone }: { initial: Template; onDone: () => vo
   const refreshVars = () => setVars(extractVariables(subject, editor.current?.getHtml() ?? ''));
 
   const save = async () => {
-    if (!name.trim()) return alert('Template cần có tên.');
+    if (!name.trim()) return alert(tr('templates.needName'));
     const t: Template = { id: initial.id, name: name.trim(), subject, body: editor.current?.getHtml() ?? '', accountId: accountId || undefined };
     await updateLocal('templates', (list) => (list.some((x) => x.id === t.id) ? list.map((x) => (x.id === t.id ? t : x)) : [...list, t]));
     onDone();
@@ -25,24 +29,24 @@ function TemplateForm({ initial, onDone }: { initial: Template; onDone: () => vo
   return (
     <div class="card col template-form">
       <div class="field">
-        <span>Tên</span>
-        <input value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder="vd: Xác nhận lịch họp" />
+        <span>{tr('templates.name')}</span>
+        <input value={name} onInput={(e) => setName(e.currentTarget.value)} placeholder={tr('templates.namePlaceholder')} />
       </div>
       <div class="field">
-        <span>Tiêu đề thư</span>
+        <span>{tr('templates.subject')}</span>
         <input
           value={subject}
           onInput={(e) => {
             setSubject(e.currentTarget.value);
           }}
           onBlur={refreshVars}
-          placeholder="vd: Lịch họp ngày {{date}}"
+          placeholder={tr('templates.subjectPlaceholder')}
         />
       </div>
       <div class="field">
-        <span>Tài khoản mặc định</span>
+        <span>{tr('templates.account')}</span>
         <select value={accountId} onChange={(e) => setAccountId(e.currentTarget.value)}>
-          <option value="">(Không)</option>
+          <option value="">{tr('templates.noAccount')}</option>
           {accounts.map((a) => (
             <option key={a.id} value={a.id}>
               {a.email}
@@ -53,16 +57,13 @@ function TemplateForm({ initial, onDone }: { initial: Template; onDone: () => vo
       <div class="template-editor">
         <RichEditor handle={editor} onChange={refreshVars} initialHtml={initial.body} />
       </div>
-      <p class="muted small">
-        Biến có sẵn: {BUILTIN_VARS.map((v) => `{{${v}}}`).join(', ')} (tên/email người nhận đầu tiên, ngày hôm nay). Bạn có thể tự đặt biến bất kỳ,
-        vd {'{{công_ty}}'} — khi chèn, Mail Pulse sẽ hỏi giá trị.
-      </p>
-      {vars.length > 0 && <p class="small">Biến trong template: {vars.map((v) => `{{${v}}}`).join(', ')}</p>}
+      <p class="muted small">{tr('templates.varsInfo', { vars: showVars(BUILTIN_VARS) })}</p>
+      {vars.length > 0 && <p class="small">{tr('templates.varsUsed', { vars: showVars(vars) })}</p>}
       <div class="row">
         <button class="primary" onClick={() => void save()}>
-          Lưu
+          {tr('templates.save')}
         </button>
-        <button onClick={onDone}>Huỷ</button>
+        <button onClick={onDone}>{tr('common.cancel')}</button>
       </div>
     </div>
   );
@@ -72,7 +73,7 @@ export function TemplatesSection() {
   const templates = useLocal('templates');
   const accounts = useLocal('accounts') ?? [];
   const [editing, setEditing] = useState<Template | null>(null);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useText();
   const fileInput = useRef<HTMLInputElement>(null);
 
   const doExport = () => {
@@ -95,48 +96,48 @@ export function TemplatesSection() {
         () => crypto.randomUUID(),
       );
       await updateLocal('templates', (cur) => [...cur, ...list]);
-      setMessage(`Đã nhập ${list.length} template.`);
+      setMessage(() => tr('templates.imported', { n: list.length }));
     } catch (e) {
-      setMessage(`Import lỗi: ${errorText(e)}`);
+      setMessage(() => tr('templates.importFailed', { error: errorText(e) }));
     }
   };
 
   if (!templates) return null;
   return (
     <section class="col">
-      <h2>Template</h2>
+      <h2>{tr('settings.templates')}</h2>
       {message && <div class="banner">{message}</div>}
       {editing ? (
         <TemplateForm key={editing.id} initial={editing} onDone={() => setEditing(null)} />
       ) : (
         <>
-          {templates.length === 0 && <p class="muted">Chưa có template nào.</p>}
+          {templates.length === 0 && <p class="muted">{tr('templates.none')}</p>}
           {templates.map((t) => (
             <div class="card row" key={t.id}>
               <div class="grow">
                 <strong>{t.name}</strong>
-                <div class="muted small ellipsis">{t.subject || '(không tiêu đề)'}</div>
-                {t.accountId && <div class="muted small">Mặc định: {accounts.find((a) => a.id === t.accountId)?.email}</div>}
+                <div class="muted small ellipsis">{t.subject || tr('common.noSubject')}</div>
+                {t.accountId && <div class="muted small">{tr('templates.default', { email: accounts.find((a) => a.id === t.accountId)?.email ?? '' })}</div>}
               </div>
-              <button onClick={() => setEditing(t)}>Sửa</button>
+              <button onClick={() => setEditing(t)}>{tr('templates.edit')}</button>
               <button
                 class="danger"
                 onClick={() => {
-                  if (confirm(`Xoá template "${t.name}"?`)) void updateLocal('templates', (l) => l.filter((x) => x.id !== t.id));
+                  if (confirm(tr('templates.confirmDelete', { name: t.name }))) void updateLocal('templates', (l) => l.filter((x) => x.id !== t.id));
                 }}
               >
-                Xoá
+                {tr('common.delete')}
               </button>
             </div>
           ))}
           <div class="row">
             <button class="primary" onClick={() => setEditing({ id: crypto.randomUUID(), name: '', subject: '', body: '' })}>
-              + Template mới
+              {tr('templates.new')}
             </button>
             <span class="spacer" />
-            <button onClick={() => fileInput.current?.click()}>Import JSON</button>
+            <button onClick={() => fileInput.current?.click()}>{tr('templates.import')}</button>
             <button onClick={doExport} disabled={!templates.length}>
-              Export JSON
+              {tr('templates.export')}
             </button>
             <input
               ref={fileInput}

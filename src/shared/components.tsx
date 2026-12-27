@@ -1,10 +1,15 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { resolveText, t as tr, type Text } from '../lib/i18n';
 import { getLocal, onStorageChange, type Account, type LocalKey, type LocalSchema } from '../lib/storage';
+import { useLang } from './i18n';
 
 /** Hook đọc một key storage.local và tự cập nhật khi đổi. */
 export function useLocal<K extends LocalKey>(key: K): LocalSchema[K] | undefined {
   const [value, setValue] = useState<LocalSchema[K] | undefined>(undefined);
+  // Bộ template có sẵn phụ thuộc ngôn ngữ -> đọc lại khi đổi ngôn ngữ.
+  const lang = useLang();
+  const variant = key === 'templates' ? lang : '';
   useEffect(() => {
     let alive = true;
     void getLocal(key).then((v) => alive && setValue(() => v));
@@ -13,7 +18,7 @@ export function useLocal<K extends LocalKey>(key: K): LocalSchema[K] | undefined
       alive = false;
       off();
     };
-  }, [key]);
+  }, [key, variant]);
   return value;
 }
 
@@ -31,12 +36,12 @@ export function Avatar({ account, size = 28 }: { account: Pick<Account, 'email' 
 }
 
 export function Spinner() {
-  return <span class="spinner" role="status" aria-label="Đang tải" />;
+  return <span class="spinner" role="status" aria-label={tr('common.loading')} />;
 }
 
 export interface ToastState {
-  text: string;
-  action?: { label: string; run: () => void };
+  text: Text;
+  action?: { label: Text; run: () => void };
   ms?: number;
 }
 
@@ -57,7 +62,7 @@ export function Toast({ toast, onClose }: { toast: ToastState | null; onClose: (
   if (!toast) return null;
   return (
     <div class="toast" role="status">
-      <span>{toast.text}</span>
+      <span>{resolveText(toast.text)}</span>
       {toast.action && (
         <button
           onClick={() => {
@@ -65,10 +70,10 @@ export function Toast({ toast, onClose }: { toast: ToastState | null; onClose: (
             onClose();
           }}
         >
-          {toast.action.label}
+          {resolveText(toast.action.label)}
         </button>
       )}
-      <button class="icon" aria-label="Đóng" onClick={onClose}>
+      <button class="icon" aria-label={tr('common.close')} onClick={onClose}>
         ×
       </button>
     </div>

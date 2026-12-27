@@ -2,7 +2,9 @@ import { render } from 'preact';
 import { useState } from 'preact/hooks';
 import '../shared/base.css';
 import './popup.css';
+import { t } from '../lib/i18n';
 import { Avatar, Toast, useLocal, useToast } from '../shared/components';
+import { startI18n, useLang } from '../shared/i18n';
 import { openCompose, openSettings } from '../shared/messages';
 import { initTheme } from '../shared/theme';
 import { CalendarView } from './calendar';
@@ -11,6 +13,7 @@ import { Inbox } from './inbox';
 type Tab = 'mail' | 'calendar';
 
 function App() {
+  useLang();
   const accounts = useLocal('accounts');
   const [scope, setScope] = useState<string>('all');
   const [tab, setTab] = useState<Tab>('mail');
@@ -22,9 +25,9 @@ function App() {
     return (
       <div class="empty col center">
         <h2>Mail Pulse</h2>
-        <p class="muted">Thêm tài khoản Google để bắt đầu.</p>
+        <p class="muted">{t('popup.empty')}</p>
         <button class="primary" onClick={() => openSettings('accounts')}>
-          Mở Cài đặt
+          {t('popup.openSettings')}
         </button>
       </div>
     );
@@ -37,8 +40,8 @@ function App() {
   return (
     <div class="app">
       <header class="row account-bar">
-        <button class="acc-chip" aria-pressed={scope === 'all'} onClick={() => setScope('all')} title="Tất cả tài khoản">
-          Tất cả
+        <button class="acc-chip" aria-pressed={scope === 'all'} onClick={() => setScope('all')} title={t('popup.allAccounts')}>
+          {t('popup.all')}
         </button>
         {accounts.map((a) => (
           <button key={a.id} class="acc-chip avatar-chip" aria-pressed={scope === a.id} onClick={() => setScope(a.id)} title={a.email}>
@@ -50,29 +53,29 @@ function App() {
         <button
           class="primary"
           onClick={() => openCompose({ mode: 'new', ...(scope !== 'all' ? { account: scope } : {}) })}
-          title="Soạn thư mới"
+          title={t('popup.composeTitle')}
         >
-          Soạn
+          {t('popup.compose')}
         </button>
-        <button class="ghost icon" title="Cài đặt" onClick={() => openSettings()}>
+        <button class="ghost icon" title={t('common.settings')} onClick={() => openSettings()}>
           ⚙
         </button>
       </header>
 
       {needReauth.map((a) => (
         <div class="banner row small" key={a.id}>
-          <span class="grow ellipsis">{a.email} cần đăng nhập lại.</span>
+          <span class="grow ellipsis">{t('common.needsSignIn', { email: a.email })}</span>
           {/* Popup tự đóng khi cửa sổ đăng nhập Google lấy focus -> chạy đăng nhập ở trang Cài đặt. */}
-          <button onClick={() => openSettings('accounts')}>Đăng nhập</button>
+          <button onClick={() => openSettings('accounts')}>{t('popup.signIn')}</button>
         </div>
       ))}
 
       <nav class="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'mail'} onClick={() => setTab('mail')}>
-          Hộp thư
+          {t('popup.mail')}
         </button>
         <button role="tab" aria-selected={tab === 'calendar'} onClick={() => setTab('calendar')}>
-          Lịch
+          {t('popup.calendar')}
         </button>
       </nav>
 
@@ -88,4 +91,4 @@ function App() {
 // Mở trong tab (vd. từ thông báo trên Firefox) thay vì popup -> bố cục rộng hơn, không cố định kích thước.
 document.documentElement.classList.toggle('in-tab', new URLSearchParams(location.search).has('tab'));
 void initTheme();
-render(<App />, document.getElementById('app')!);
+void startI18n(() => render(<App />, document.getElementById('app')!));

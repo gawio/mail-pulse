@@ -4,6 +4,9 @@
  */
 import { isReauthError } from '../lib/auth';
 import { eventStart, getEvent, isAllDay, listCalendars, listEvents, meetLink, selfDeclined } from '../lib/calendar-client';
+import { formatTime } from '../lib/format';
+import { t } from '../lib/i18n';
+import { loadLang } from '../lib/language';
 import { getAccount, getLocal, getSession, updateSession } from '../lib/storage';
 import { notifyEvent } from './notifier';
 import { ext } from '../lib/ext';
@@ -100,11 +103,12 @@ export async function fireReminder(alarmName: string): Promise<void> {
     const start = eventStart(ev);
     if (start.getTime() !== k.startMs) return; // đã đổi giờ — lần sync sau sẽ đặt lại
     const mins = Math.max(0, Math.round((start.getTime() - Date.now()) / 60_000));
-    const time = start.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    await loadLang();
+    const time = formatTime(start);
     await notifyEvent(
       account.id,
-      ev.summary || '(Không tiêu đề)',
-      mins > 0 ? `Bắt đầu lúc ${time} (còn ${mins} phút)` : `Bắt đầu lúc ${time}`,
+      ev.summary || t('common.noTitle'),
+      mins > 0 ? t('notify.startsIn', { time, n: mins }) : t('notify.starts', { time }),
       [ev.location, account.email].filter(Boolean).join(' · '),
       meetLink(ev),
       ev.htmlLink,
