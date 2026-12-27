@@ -27,7 +27,6 @@ import {
   parseAuthRedirect,
   parseTokenResponse,
   refreshErrorNeedsReauth,
-  REVOKE_ENDPOINT,
   TOKEN_ENDPOINT,
   type TokenResponse,
 } from './oauth';
@@ -192,30 +191,50 @@ async function saveAccessToken(accountId: string, tok: TokenResponse): Promise<v
 }
 
 /**
- * Lưu token sau khi đăng nhập tương tác. Google chỉ trả refresh_token ở lần cấp quyền offline đầu tiên;
- * nếu lần này không có thì giữ refresh token cũ (nếu có), không có nữa thì báo cách khắc phục.
+ * Lưu token sau khi đăng nhập tương tác. Google chỉ trả refresh_token ở lần cấp quyền offline đầu tiên của tài khoản,
+ * nên máy thứ hai (hoặc trình duyệt khác) dùng chung tài khoản sẽ không nhận được. Khi đó xin riêng một refresh token
+ * cho máy này bằng prompt=consent; token của các máy khác vẫn dùng được.
  */
-async function saveTokensAfterLogin(accountId: string, email: string, tok: TokenResponse): Promise<void> {
-  const refresh = tok.refreshToken ?? (await getLocal('refreshTokens'))[accountId];
+async function saveTokensAfterLogin(user: UserInfo, first: TokenResponse): Promise<void> {
+  let tok = first;
+  let refresh = tok.refreshToken ?? (await getLocal('refreshTokens'))[user.sub];
   if (!refresh) {
-    throw new AuthError(
-      accountId,
-      `Google không cấp quyền truy cập lâu dài (refresh token) cho ${email}. Vào myaccount.google.com/connections, ` +
-        'gỡ quyền của Mail Pulse cho tài khoản này rồi đăng nhập lại.',
-    );
+    tok = await requestOfflineToken(user);
+    refresh = tok.refreshToken as string;
   }
-  await updateLocal('refreshTokens', (r) => ({ ...r, [accountId]: refresh }));
-  await saveAccessToken(accountId, tok);
+  await updateLocal('refreshTokens', (r) => ({ ...r, [user.sub]: refresh }));
+  await saveAccessToken(user.sub, tok);
+}
+
+/** Mở màn hình cấp quyền lần nữa để buộc Google cấp refresh token mới cho đúng tài khoản vừa đăng nhập. */
+async function requestOfflineToken(user: UserInfo): Promise<TokenResponse> {
+  let reason = 'Google không trả refresh token';
+  try {
+    const tok = await runFlow({ prompt: 'consent', loginHint: user.email });
+    if (tok.refreshToken) {
+      const info = await fetchUserInfo(tok.accessToken);
+      if (info.sub === user.sub) return tok;
+      reason = `bạn đã chọn ${info.email}`;
+    }
+  } catch (e) {
+    reason = e instanceof Error ? e.message : String(e);
+  }
+  throw new AuthError(
+    user.sub,
+    `Chưa lấy được quyền truy cập lâu dài cho ${user.email} trên máy này (${reason}). Hãy thử lại và bấm đồng ý ở cả hai ` +
+      'cửa sổ Google. Đừng gỡ quyền của Mail Pulse trong tài khoản Google: việc đó sẽ đăng xuất mọi máy đang dùng.',
+  );
 }
 
 /** Thêm tài khoản mới (tương tác). Nếu tài khoản đã tồn tại thì cập nhật và xoá cờ needsReauth. */
 export async function addAccount(): Promise<Account> {
-  // KHÔNG dùng prompt=consent: với client Web application chưa xác minh, Google trả trang
+  // KHÔNG dùng prompt=consent ở lượt đầu: với client Web application chưa xác minh, Google trả trang
   // "Đã xảy ra lỗi" (info/unknownerror) ngay sau màn cảnh báo. Google vẫn tự hiện màn consent
   // khi còn scope / quyền offline chưa được cấp; runFlow kiểm tra lại đủ scope.
+  // Chỉ khi thiếu refresh token (tài khoản đã cấp quyền ở máy khác) saveTokensAfterLogin mới dùng consent.
   const tok = await runFlow({ prompt: 'select_account' });
   const info = await fetchUserInfo(tok.accessToken);
-  await saveTokensAfterLogin(info.sub, info.email, tok);
+  await saveTokensAfterLogin(info, tok);
   const accounts = await getLocal('accounts');
   const existing = accounts.find((a) => a.id === info.sub);
   const account: Account = {
@@ -300,7 +319,7 @@ export async function reauthInteractive(accountId: string): Promise<void> {
   const tok = await runFlow({ loginHint: account.email });
   const info = await fetchUserInfo(tok.accessToken);
   if (info.sub !== account.id) throw new AuthError(accountId, `Bạn đã đăng nhập ${info.email}, không phải ${account.email}.`);
-  await saveTokensAfterLogin(accountId, account.email, tok);
+  await saveTokensAfterLogin(info, tok);
   await patchAccount(accountId, {
     needsReauth: false,
     name: info.name ?? account.name,
@@ -316,22 +335,11 @@ export async function invalidateToken(accountId: string): Promise<void> {
   });
 }
 
-/** Xoá tài khoản: thu hồi quyền (best-effort) và xoá mọi dữ liệu liên quan trong storage. */
+/**
+ * Xoá tài khoản khỏi máy này: xoá mọi dữ liệu liên quan trong storage (kể cả refresh token).
+ * KHÔNG gọi endpoint revoke: Google thu hồi cả lượt cấp quyền, làm các máy khác dùng chung tài khoản bị đăng xuất.
+ */
 export async function removeAccount(accountId: string): Promise<void> {
-  // Thu hồi refresh token = thu hồi cả lượt cấp quyền (kèm mọi access token). Không có thì thu hồi access token.
-  const tok = (await getLocal('refreshTokens'))[accountId] ?? (await getSession('tokens'))[accountId]?.token;
-  if (tok) {
-    try {
-      await fetch(REVOKE_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ token: tok }),
-        credentials: 'omit',
-      });
-    } catch {
-      /* best-effort */
-    }
-  }
   const drop = <T,>(rec: Record<string, T>): Record<string, T> => {
     const { [accountId]: _x, ...rest } = rec;
     return rest;

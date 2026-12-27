@@ -64,8 +64,12 @@ export function AccountsSection() {
         </button>
       </div>
       <p class="muted small">
-        Xoá tài khoản sẽ thu hồi quyền truy cập của Mail Pulse và xoá mọi dữ liệu liên quan khỏi máy. Bạn cũng có thể thu hồi quyền tại
-        myaccount.google.com/permissions.
+        Dùng cùng tài khoản trên nhiều máy: thêm tài khoản ở từng máy. Từ máy thứ hai, Google có thể mở thêm một cửa sổ xin quyền,
+        hãy bấm đồng ý ở cả hai.
+      </p>
+      <p class="muted small">
+        Xoá tài khoản chỉ xoá dữ liệu trên máy này, các máy khác vẫn dùng bình thường. Muốn thu hồi quyền của Mail Pulse trên mọi máy
+        (ví dụ khi mất máy), vào myaccount.google.com/permissions.
       </p>
       <details class="card small">
         <summary>Thông tin cấu hình OAuth (Google Cloud)</summary>

@@ -34,7 +34,7 @@ export function buildManifest(opts: ManifestOptions): Record<string, unknown> {
     manifest_version: 3,
     name: 'Mail Pulse',
     short_name: 'Mail Pulse',
-    version: '0.1.1',
+    version: '0.1.2',
     description: 'Gmail + Google Calendar mini client. Không backend, không telemetry.',
     icons: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png' },
     action: {

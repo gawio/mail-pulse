@@ -185,6 +185,15 @@ Keep `FIREFOX_ADDON_ID` unchanged — a different ID installs a second, separate
 - On first run, check `about:addons` → Mail Pulse → *Permissions* that access to the Google domains is enabled.
 - Add your account: **Settings → Accounts → Add Google account**.
 
+### Using several machines
+
+Install the same build (same `.env`, so the same OAuth client) on each machine, then add your account on each one. From
+the second machine on, Google may open a **second** sign-in window: approve both.
+
+- Removing an account in Mail Pulse only affects that machine.
+- Do **not** remove Mail Pulse at <https://myaccount.google.com/permissions> to fix a sign-in problem: that signs out
+  every machine.
+
 ---
 
 ## 5. Development
@@ -211,6 +220,7 @@ The **Alt+Shift+M** shortcut can be changed at `chrome://extensions/shortcuts` o
 | Problem | Fix |
 |---|---|
 | `redirect_uri_mismatch` when signing in | The URI in Google Cloud must exactly match the one shown in Settings → Accounts → OAuth configuration info (no trailing `/` for Firefox). Check the extension ID matches `gen-key` output. |
+| Signing in on one machine logs out another | Update **every** machine to 0.1.2 or newer; older versions revoke access for all machines when you remove an account. |
 | Must sign in again every week | The OAuth app is still in **Testing**. Publish it to *In production* (step 1.3). |
 | Badge shows `!` | An account needs re-authentication (password change, access revoked, expired token). Click **Re-login** (*Đăng nhập lại*) in Settings → Accounts. |
 | Account added by an older version (implicit flow) | Click **Re-login** once to obtain a refresh token. |
@@ -221,4 +231,4 @@ The **Alt+Shift+M** shortcut can be changed at `chrome://extensions/shortcuts` o
 | New `.xpi` installed as a second Mail Pulse | `FIREFOX_ADDON_ID` changed between builds. Restore the original ID and remove the duplicate. |
 | Firefox says the file is corrupt / unsigned | Install the `.xpi` from `web-ext-artifacts/`, not a zip of `dist-firefox/`. |
 
-To revoke Mail Pulse's access at any time: <https://myaccount.google.com/permissions>.
+To revoke Mail Pulse's access on all machines at any time: <https://myaccount.google.com/permissions>.

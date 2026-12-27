@@ -5,7 +5,6 @@
 
 export const AUTH_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
 export const TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
-export const REVOKE_ENDPOINT = 'https://oauth2.googleapis.com/revoke';
 
 /** Base64url không padding (RFC 7636). */
 export function base64url(bytes: Uint8Array): string {

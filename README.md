@@ -51,6 +51,8 @@ You need your own Google Cloud OAuth client first — see [SETUP.md](SETUP.md) f
   Redirect URI: `https://<extension-id>.chromiumapp.org/` (Chrome/Edge) or `http://127.0.0.1/mozoauth2/<code>` (Firefox).
 - Each account stores a **refresh token**; access tokens (~1 hour) are refreshed via `oauth2.googleapis.com/token`,
   independent of browser Google cookies.
+- **Several machines can share one Google account.** Google only returns a refresh token the first time an account
+  grants access, so on additional machines a second sign-in window (`prompt=consent`) requests a separate token.
 - Network errors / Google 5xx are treated as transient and retried with exponential backoff.
 - `invalid_grant` (access revoked, password changed, token expired) marks the account **"Needs re-login"**, shows `!`
   on the badge, and stops API calls for that account — no notification spam.
@@ -90,8 +92,9 @@ Host permissions are limited to the four Google domains above. On Firefox, the m
 | Recently seen email addresses for recipient suggestions (≤ 500) | `storage.session` (RAM only) |
 | Drafts | **Gmail** (`users.drafts`), just like Gmail web |
 
-Removing an account revokes its refresh token and deletes all related data. Uninstalling the extension clears all
-storage. You can also revoke access at <https://myaccount.google.com/permissions>.
+Removing an account deletes its refresh token and all related data **from this machine only**; other machines keep
+working. Uninstalling the extension clears all storage. To revoke access on **every** machine (e.g. a lost laptop), use
+<https://myaccount.google.com/permissions>.
 
 ### Safe email rendering
 
